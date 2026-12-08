@@ -1,0 +1,95 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dii/cocos2d/tilemap"
+
+import {
+  "dii/cocos2d/arena",
+  "dii/cocos2d/math",
+  "dii/cocos2d/render",
+  "dii/cocos2d/scene",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn parse_tiled(String) -> TileMap raise MapError
+
+pub fn spawn_layers(@scene.Scene, TileMap, Array[@arena.Handle[@render.Texture]], parent? : @arena.Handle[@scene.Node], filter? : @render.Filter) -> Map[String, @arena.Handle[@scene.Node]]
+
+// Errors
+pub suberror MapError {
+  BadMap(String)
+}
+pub impl Show for MapError
+
+// Types and methods
+pub(all) enum Layer {
+  Tiles(TileLayer)
+  Objects(name~ : String, Array[MapObject])
+}
+
+#derive(@debug.Debug)
+pub(all) struct MapObject {
+  id : Int32
+  name : String
+  kind : String
+  x : Double
+  y : Double
+  width : Double
+  height : Double
+  point : Bool
+  gid : Int32?
+  props : Map[String, @json.Json]
+}
+
+pub struct TileLayer {
+  name : String
+  width : Int32
+  height : Int32
+  visible : Bool
+  opacity : Double
+  // private fields
+}
+pub fn TileLayer::gid(Self, Int32, Int32) -> Int32
+pub fn TileLayer::set_gid(Self, Int32, Int32, Int32) -> Unit
+
+pub struct TileLayerView {
+  // private fields
+}
+pub fn TileLayerView::new(TileMap, TileLayer, Array[@arena.Handle[@render.Texture]], filter? : @render.Filter) -> Self
+pub impl @scene.Draw for TileLayerView
+
+pub struct TileMap {
+  width : Int32
+  height : Int32
+  tile_size : @math.Size
+  layers : Array[Layer]
+  tilesets : Array[Tileset]
+  props : Map[String, @json.Json]
+}
+pub fn TileMap::cell_at(Self, @math.Vec2) -> (Int32, Int32)?
+pub fn TileMap::cell_rect(Self, Int32, Int32) -> @math.Rect
+pub fn TileMap::flag(Self, TileLayer, Int32, Int32, String) -> Bool
+pub fn TileMap::object_pos(Self, MapObject) -> @math.Vec2
+pub fn TileMap::objects(Self, String) -> Array[MapObject]
+pub fn TileMap::pixel_size(Self) -> @math.Size
+pub fn TileMap::tile_layer(Self, String) -> TileLayer?
+pub fn TileMap::tile_prop(Self, Int32, String) -> @json.Json?
+pub fn TileMap::tileset_of(Self, Int32) -> (Tileset, Int32)?
+
+#derive(@debug.Debug)
+pub(all) struct Tileset {
+  first_gid : Int32
+  name : String
+  image : String
+  image_size : @math.Size
+  tile_size : @math.Size
+  columns : Int32
+  count : Int32
+  margin : Int32
+  spacing : Int32
+  tile_props : Map[Int32, Map[String, @json.Json]]
+}
+
+// Type aliases
+
+// Traits

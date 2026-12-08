@@ -1,0 +1,7 @@
+import {
+  "dii/cocos2d/math",
+  "dii/cocos2d/arena",
+  "dii/cocos2d/render",
+  "dii/cocos2d/scene",
+  "moonbitlang/core/string",
+}

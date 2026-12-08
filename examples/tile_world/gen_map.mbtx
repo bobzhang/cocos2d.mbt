@@ -1,0 +1,258 @@
+----
+import {
+  "moonbitlang/core/json",
+}
+----
+
+// Generates world.tmj, the Tile World demo's map, in Tiled's JSON format:
+//   moonx gen_map.mbtx > world.tmj
+// Deterministic (fixed seed), so the map only changes if this script does.
+
+///|
+const W : Int = 40
+
+///|
+const H : Int = 24
+
+///|
+// Tile ids within the tileset (gid = id + 1).
+const GRASS : Int = 0
+
+///|
+const FLOWERS : Int = 1
+
+///|
+const SAND : Int = 2
+
+///|
+const WATER : Int = 3
+
+///|
+const TREE : Int = 4
+
+///|
+const ROCK : Int = 5
+
+///|
+const PATH : Int = 6
+
+///|
+const PLANKS : Int = 7
+
+///|
+/// A tiny deterministic random generator (xorshift), so the map is stable.
+struct Rng {
+  mut s : UInt
+}
+
+///|
+fn Rng::next(self : Rng) -> Double {
+  self.s = self.s ^ (self.s << 13)
+  self.s = self.s ^ (self.s >> 17)
+  self.s = self.s ^ (self.s << 5)
+  (self.s % 100000U).reinterpret_as_int().to_double() / 100000.0
+}
+
+///|
+fn main {
+  let rng = { s: 2463534242U }
+  let ground = Array::make(W * H, WATER)
+  let decor = Array::make(W * H, -1)
+  let at = (c : Int, r : Int) => r * W + c
+  let inside = (c : Int, r : Int) => c >= 0 && r >= 0 && c < W && r < H
+  // The island: a wobbly ellipse.
+  for r in 0..<H {
+    for c in 0..<W {
+      let dx = (c.to_double() - 19.5) / 17.0
+      let dy = (r.to_double() - 11.5) / 9.5
+      if dx * dx + dy * dy + rng.next() * 0.12 < 1.0 {
+        ground[at(c, r)] = GRASS
+      }
+    }
+  }
+  // A lake, and a river from it down to the sea.
+  for r in 0..<H {
+    for c in 0..<W {
+      let dx = (c.to_double() - 28.0) / 4.2
+      let dy = (r.to_double() - 8.0) / 3.0
+      if dx * dx + dy * dy < 1.0 || (r >= 10 && (c == 28 || c == 29)) {
+        ground[at(c, r)] = WATER
+      }
+    }
+  }
+  // Beaches: land next to water becomes sand.
+  let shore = []
+  for r in 0..<H {
+    for c in 0..<W {
+      if ground[at(c, r)] == GRASS {
+        for d in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+          let (nc, nr) = (c + d.0, r + d.1)
+          if !inside(nc, nr) || ground[at(nc, nr)] == WATER {
+            shore.push(at(c, r))
+            break
+          }
+        }
+      }
+    }
+  }
+  for i in shore {
+    ground[i] = SAND
+  }
+  // Paths, with a plank bridge where the east-west path crosses the river.
+  for c in 6..=34 {
+    let r = 14
+    if ground[at(c, r)] == WATER {
+      ground[at(c, r)] = PLANKS
+    } else {
+      ground[at(c, r)] = PATH
+    }
+  }
+  for r in 5..=19 {
+    if ground[at(12, r)] != WATER {
+      ground[at(12, r)] = PATH
+    }
+  }
+  // Decor: a forest in the north-west, scattered trees, rocks and flowers.
+  let spawn = (8, 15)
+  for r in 0..<H {
+    for c in 0..<W {
+      let g = ground[at(c, r)]
+      let near_spawn = (c - spawn.0).abs() <= 2 && (r - spawn.1).abs() <= 2
+      if g != GRASS || near_spawn {
+        continue
+      }
+      let forest = c >= 4 && c <= 15 && r >= 3 && r <= 9
+      let x = rng.next()
+      decor[at(c, r)] = if forest && x < 0.45 {
+        TREE
+      } else if x < 0.06 {
+        TREE
+      } else if x < 0.09 {
+        ROCK
+      } else if x < 0.19 {
+        FLOWERS
+      } else {
+        -1
+      }
+    }
+  }
+  // Where can the player walk? Flood fill from the spawn point.
+  let walkable = (i : Int) => ground[i] != WATER && decor[i] != TREE && decor[i] != ROCK
+  let dist = Array::make(W * H, -1)
+  let queue = [spawn]
+  dist[at(spawn.0, spawn.1)] = 0
+  for head = 0; head < queue.length(); head = head + 1 {
+    let (c, r) = queue[head]
+    for d in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+      let (nc, nr) = (c + d.0, r + d.1)
+      if inside(nc, nr) && dist[at(nc, nr)] < 0 && walkable(at(nc, nr)) {
+        dist[at(nc, nr)] = dist[at(c, r)] + 1
+        queue.push((nc, nr))
+      }
+    }
+  }
+  // Eight gems, spread out: each one as far as possible from the spawn and
+  // the gems already placed (farthest-point sampling over reachable cells).
+  let gems = []
+  for _ in 0..<8 {
+    let mut best = (-1, -1)
+    let mut best_d = -1
+    for cell in queue {
+      let (c, r) = cell
+      if ground[at(c, r)] == PATH || ground[at(c, r)] == PLANKS {
+        continue
+      }
+      let mut d = (c - spawn.0).abs() + (r - spawn.1).abs()
+      for g in gems {
+        let (gc, gr) = g
+        let dg = (c - gc).abs() + (r - gr).abs()
+        if dg < d {
+          d = dg
+        }
+      }
+      if d > best_d {
+        best_d = d
+        best = (c, r)
+      }
+    }
+    gems.push(best)
+  }
+  let gid = (id : Int) => if id < 0 { 0 } else { id + 1 }
+  fn layer(name : String, cells : Array[Int]) -> Json {
+    {
+      "type": "tilelayer",
+      "name": name,
+      "width": W,
+      "height": H,
+      "x": 0,
+      "y": 0,
+      "opacity": 1,
+      "visible": true,
+      "data": cells.map(id => Json::number(gid(id).to_double())),
+    }
+  }
+
+  fn point(id : Int, name : String, kind : String, c : Int, r : Int) -> Json {
+    {
+      "id": id,
+      "name": name,
+      "type": kind,
+      "x": c * 16 + 8,
+      "y": r * 16 + 8,
+      "width": 0,
+      "height": 0,
+      "point": true,
+    }
+  }
+
+  let objects = [point(1, "player", "spawn", spawn.0, spawn.1)]
+  for i, g in gems {
+    objects.push(point(i + 2, "gem", "pickup", g.0, g.1))
+  }
+  fn solid(id : Int) -> Json {
+    {
+      "id": id,
+      "properties": [{ "name": "solid", "type": "bool", "value": true }],
+    }
+  }
+
+  let map : Json = {
+    "type": "map",
+    "version": "1.10",
+    "tiledversion": "1.10.2",
+    "orientation": "orthogonal",
+    "renderorder": "right-down",
+    "infinite": false,
+    "width": W,
+    "height": H,
+    "tilewidth": 16,
+    "tileheight": 16,
+    "nextlayerid": 4,
+    "nextobjectid": objects.length() + 1,
+    "properties": [{ "name": "title", "type": "string", "value": "Gem Island" }],
+    "tilesets": [
+      {
+        "firstgid": 1,
+        "name": "tiles",
+        "image": "tiles.png",
+        // Tiles are 16 px with a 1-px border repeating their edge pixels
+        // (margin 1, spacing 2), so filtering never picks up a neighbour.
+        "imagewidth": 144,
+        "imageheight": 18,
+        "tilewidth": 16,
+        "tileheight": 16,
+        "columns": 8,
+        "tilecount": 8,
+        "margin": 1,
+        "spacing": 2,
+        "tiles": [solid(WATER), solid(TREE), solid(ROCK)],
+      },
+    ],
+    "layers": [
+      layer("ground", ground),
+      layer("decor", decor),
+      { "type": "objectgroup", "name": "things", "objects": Json::array(objects) },
+    ],
+  }
+  println(map.stringify())
+}

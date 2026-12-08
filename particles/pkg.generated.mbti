@@ -1,0 +1,83 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dii/cocos2d/particles"
+
+import {
+  "dii/cocos2d/arena",
+  "dii/cocos2d/math",
+  "dii/cocos2d/scene",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn fire() -> Emitter
+
+pub fn fountain() -> Emitter
+
+pub fn galaxy() -> Emitter
+
+pub fn smoke() -> Emitter
+
+pub fn snow() -> Emitter
+
+pub fn sparkle() -> Emitter
+
+pub fn spawn(@scene.Scene, ParticleSystem, pos~ : @math.Vec2, parent? : @arena.Handle[@scene.Node], z? : Int32, color? : @math.Color) -> @arena.Handle[@scene.Node]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Emitter {
+  rate : Double
+  max_particles : Int32
+  duration : Double?
+  life : Range
+  angle : Range
+  speed : Range
+  gravity : @math.Vec2
+  radial_accel : Range
+  tangential_accel : Range
+  damping : Double
+  spawn_area : @math.Vec2
+  start_size : Range
+  end_size : Range
+  start_spin : Range
+  end_spin : Range
+  start_color : @math.Color
+  start_color_var : @math.Color
+  end_color : @math.Color
+  end_color_var : @math.Color
+  space : Space
+}
+pub fn Emitter::default() -> Self
+
+pub struct ParticleSystem {
+  // private fields
+}
+pub fn ParticleSystem::burst(Self, Int32) -> Unit
+pub fn ParticleSystem::count(Self) -> Int32
+pub fn ParticleSystem::emitter(Self) -> Emitter
+pub fn ParticleSystem::is_done(Self) -> Bool
+pub fn ParticleSystem::new(Emitter, @scene.Image, seed? : Int32) -> Self
+pub fn ParticleSystem::restart(Self) -> Unit
+pub fn ParticleSystem::set_emitter(Self, Emitter) -> Unit
+pub fn ParticleSystem::stop(Self) -> Unit
+pub impl @scene.Draw for ParticleSystem
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Range {
+  min : Double
+  max : Double
+}
+pub fn Range::Range(Double, max? : Double) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Space {
+  World
+  Local
+  Relative
+}
+
+// Type aliases
+
+// Traits

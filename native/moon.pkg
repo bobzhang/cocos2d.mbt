@@ -1,0 +1,23 @@
+#cfg(target="native")
+import {
+  "dii/cocos2d/math",
+  "dii/cocos2d/arena",
+  "dii/cocos2d/render",
+  "dii/cocos2d/input",
+  "dii/cocos2d/director",
+  "dii/cocos2d/text",
+  "dii/cocos2d/scene",
+  "moonbitlang/core/string",
+  "moonbitlang/core/cmp",
+  "moonbitlang/core/encoding/utf8",
+}
+
+options(
+  "native-stub": [ "stub.m" ],
+  targets: {
+    "ffi.mbt": [ "native" ],
+    "gpu.mbt": [ "native" ],
+    "keys.mbt": [ "native" ],
+    "app.mbt": [ "native" ],
+  },
+)

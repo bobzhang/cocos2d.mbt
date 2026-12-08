@@ -1,0 +1,29 @@
+#cfg(target="js")
+import {
+  "dii/cocos2d/math",
+  "dii/cocos2d/arena",
+  "dii/cocos2d/render",
+  "dii/cocos2d/input",
+  "dii/cocos2d/director",
+  "dii/cocos2d/scene",
+  "dii/cocos2d/text",
+  "moonbitlang/core/cmp",
+}
+
+// Browser-only: every file is gated to the js backend, so packages that
+// pick a backend per target (like `app`) can import this one everywhere.
+
+options(
+  targets: {
+    "app.mbt": [ "js" ],
+    "ffi.mbt": [ "js" ],
+    "font.mbt": [ "js" ],
+    "font_ffi.mbt": [ "js" ],
+    "frames.mbt": [ "js" ],
+    "gpu.mbt": [ "js" ],
+    "input.mbt": [ "js" ],
+    "input_ffi.mbt": [ "js" ],
+    "pack.mbt": [ "js" ],
+    "pack_wbtest.mbt": [ "js" ],
+  },
+)

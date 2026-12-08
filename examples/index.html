@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>cocos2d.mbt — demos</title>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0; min-height: 100vh; font: 16px/1.5 system-ui, sans-serif;
+      background: radial-gradient(circle at 50% 0%, #2a2350, #0b0b18 70%); color: #e8e6f5;
+    }
+    main { max-width: 960px; margin: 0 auto; padding: 48px 24px; }
+    h1 { font-size: 2rem; margin: 0 0 4px; letter-spacing: 0.02em; }
+    p.lead { margin: 0 0 32px; color: #b4afd0; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
+    a.card {
+      display: block; padding: 20px; border-radius: 14px; text-decoration: none; color: inherit;
+      background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1);
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    a.card:hover { transform: translateY(-3px); background: rgba(255, 255, 255, 0.09); }
+    .card h2 { margin: 0 0 6px; font-size: 1.2rem; }
+    .card p { margin: 0 0 10px; color: #c9c5e2; font-size: 0.95rem; }
+    .card .shows { font-size: 0.8rem; color: #8f89b5; }
+    code { font-size: 0.9em; }
+    footer { margin-top: 36px; color: #8f89b5; font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>cocos2d.mbt</h1>
+    <p class="lead">A cocos2d-style 2D engine written in MoonBit, running in your browser with WebGL2. Five demos, no image or font files except one PNG and one map.</p>
+    <div class="grid">
+      <a class="card" href="star_catcher/index.html">
+        <h2>Star Catcher</h2>
+        <p>Catch falling stars with the basket — arrow keys, or drag. Three misses and it's over.</p>
+        <div class="shows">Game state as enums · a script per star · input polling · screen shake</div>
+      </a>
+      <a class="card" href="tile_world/index.html">
+        <h2>Tile World</h2>
+        <p>Explore Gem Island and collect the gems — arrows / WASD, or tap and hold.</p>
+        <div class="shows">Tiled map (JSON) · tile properties for collision · object layer · scrolling · fireflies</div>
+      </a>
+      <a class="card" href="particle_lab/index.html">
+        <h2>Particle Lab</h2>
+        <p>Fire, smoke, fountain, galaxy, snow and sparkles. Drag to move the emitter, 1–6 to switch.</p>
+        <div class="shows">Particle emitters as data · world vs local space · system-font labels</div>
+      </a>
+      <a class="card" href="fireworks/index.html">
+        <h2>Fireworks</h2>
+        <p>Tap anywhere to launch a rocket. Peonies, rings and willows over a city skyline.</p>
+        <div class="shows">Async scripts on the game clock · additive glow · stacked relative moves</div>
+      </a>
+      <a class="card" href="web_demo/index.html">
+        <h2>Playground</h2>
+        <p>Tap the balls, drag the moon. <b>P</b> pauses, <b>1 2 3</b> change game speed.</p>
+        <div class="shows">Actions &amp; easing · pointer claims · clipping · PNG loading · pause &amp; time scale</div>
+      </a>
+    </div>
+    <footer>Build with <code>moon build --target js</code>, then serve the repository root.</footer>
+  </main>
+</body>
+</html>

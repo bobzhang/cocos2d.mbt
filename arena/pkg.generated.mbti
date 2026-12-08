@@ -1,0 +1,52 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dii/cocos2d/arena"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct Arena[T] {
+  // private fields
+}
+pub fn[T] Arena::contains(Self[T], Handle[T]) -> Bool
+pub fn[T] Arena::get(Self[T], Handle[T]) -> T?
+pub fn[T] Arena::insert(Self[T], T) -> Handle[T]
+pub fn[T] Arena::iter(Self[T]) -> Iter[(Handle[T], T)]
+pub fn[T] Arena::length(Self[T]) -> Int32
+pub fn[T] Arena::new() -> Self[T]
+pub fn[T] Arena::remove(Self[T], Handle[T]) -> T?
+pub fn[T] Arena::replace(Self[T], Handle[T], T) -> Bool
+
+pub struct Handle[T] {
+  // private fields
+}
+pub fn[T, U] Handle::cast(Self[T]) -> Self[U]
+pub fn[T] Handle::from_raw(Int32, gen? : Int32) -> Self[T]
+pub fn[T] Handle::generation(Self[T]) -> Int32
+pub fn[T] Handle::index(Self[T]) -> Int32
+pub impl[T] Compare for Handle[T]
+pub impl[T] Eq for Handle[T]
+pub impl[T] Hash for Handle[T]
+pub impl[T] Show for Handle[T]
+pub impl[T] @debug.Debug for Handle[T]
+
+pub struct Store[K, V] {
+  // private fields
+}
+pub fn[K, V] Store::contains(Self[K, V], Handle[K]) -> Bool
+pub fn[K, V] Store::get(Self[K, V], Handle[K]) -> V?
+pub fn[K, V] Store::iter(Self[K, V]) -> Iter[(Handle[K], V)]
+pub fn[K, V] Store::length(Self[K, V]) -> Int32
+pub fn[K, V] Store::new() -> Self[K, V]
+pub fn[K, V] Store::remove(Self[K, V], Handle[K]) -> V?
+pub fn[K, V] Store::retain_alive(Self[K, V], (Handle[K]) -> Bool) -> Unit
+pub fn[K, V] Store::set(Self[K, V], Handle[K], V) -> Unit
+
+// Type aliases
+
+// Traits

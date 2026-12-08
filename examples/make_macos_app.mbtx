@@ -1,0 +1,98 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/env",
+}
+----
+
+// Package native demo builds as macOS .app bundles (double-clickable, with
+// their data files in Contents/Resources):
+//
+//   moon build --target native --release
+//   moonx examples/make_macos_app.mbtx star_catcher tile_world …
+//
+// Run from the repository root. Bundles land in _build/macos/.
+
+///|
+let titles : Map[String, String] = {
+  "star_catcher": "Star Catcher",
+  "fireworks": "Fireworks",
+  "particle_lab": "Particle Lab",
+  "tile_world": "Tile World",
+  "web_demo": "Playground",
+}
+
+///|
+/// Files a demo loads at run time (everything that isn't source or web
+/// page plumbing). Only the demo folder's top level is copied.
+fn is_resource(name : String) -> Bool {
+  !(name.has_suffix(".mbt") ||
+    name.has_suffix(".mbtx") ||
+    name.has_suffix(".html") ||
+    name == "moon.pkg" ||
+    name.has_suffix(".mbti"))
+}
+
+///|
+fn xml_escape(s : String) -> String {
+  s
+  .replace_all(old="&", new="&amp;")
+  .replace_all(old="<", new="&lt;")
+  .replace_all(old=">", new="&gt;")
+}
+
+///|
+fn plist(id : String, title : String, exe : String) -> String {
+  let title = xml_escape(title)
+  $|<?xml version="1.0" encoding="UTF-8"?>
+  $|<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+  $|<plist version="1.0">
+  $|<dict>
+  $|  <key>CFBundleIdentifier</key><string>dev.cocos2dmbt.\{id}</string>
+  $|  <key>CFBundleName</key><string>\{title}</string>
+  $|  <key>CFBundleExecutable</key><string>\{exe}</string>
+  $|  <key>CFBundlePackageType</key><string>APPL</string>
+  $|  <key>NSHighResolutionCapable</key><true/>
+  $|</dict>
+  $|</plist>
+  $|
+}
+
+///|
+async fn bundle(demo : String) -> Unit {
+  let title = titles.get(demo).unwrap_or(demo)
+  let exe = "_build/native/release/build/examples/\{demo}/\{demo}.exe"
+  if !@fs.exists(exe) {
+    fail("\{exe} not found: run `moon build --target native --release` first")
+  }
+  let app = "_build/macos/\{title}.app"
+  @fs.remove(app, recursive=true, allow_missing=true)
+  @fs.mkdir("\{app}/Contents/MacOS", recursive=true)
+  @fs.mkdir("\{app}/Contents/Resources", recursive=true)
+  @fs.write_binary("\{app}/Contents/MacOS/\{demo}", @fs.read_binary(exe))
+  @fs.chmod("\{app}/Contents/MacOS/\{demo}", 0o755)
+  @fs.write_text(
+    "\{app}/Contents/Info.plist",
+    plist(demo.replace_all(old="_", new=""), title, demo),
+  )
+  for name in @fs.readdir("examples/\{demo}") {
+    let path = "examples/\{demo}/\{name}"
+    if is_resource(name) && @fs.kind(path) is Regular {
+      @fs.write_binary(
+        "\{app}/Contents/Resources/\{name}",
+        @fs.read_binary(path),
+      )
+    }
+  }
+  println("built \{app}")
+}
+
+///|
+fn main {
+  let demos = @env.args()[1:].to_owned()
+  let demos = if demos.is_empty() { titles.keys().collect() } else { demos }
+  for demo in demos {
+    bundle(demo)
+  }
+}

@@ -1,0 +1,6 @@
+import {
+  "dii/cocos2d/math",
+  "moonbitlang/core/math" @libm,
+  "moonbitlang/core/cmp",
+  "moonbitlang/core/double",
+}

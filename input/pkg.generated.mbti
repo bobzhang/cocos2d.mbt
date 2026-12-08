@@ -1,0 +1,85 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dii/cocos2d/input"
+
+import {
+  "dii/cocos2d/arena",
+  "dii/cocos2d/math",
+  "dii/cocos2d/scene",
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct Input {
+  // private fields
+}
+pub fn Input::axis(Self, Key, Key) -> Double
+pub fn Input::dispatch(Self, @scene.Scene, InputEvent, paused? : Bool) -> Unit
+pub fn Input::end_frame(Self) -> Unit
+pub fn Input::focus_lost(Self, @scene.Scene) -> Unit
+pub fn Input::is_down(Self, Key) -> Bool
+pub fn Input::length(Self) -> Int32
+pub fn Input::new() -> Self
+pub fn Input::on(Self, Priority, (InputEvent) -> Outcome, while_paused? : Bool) -> ListenerId
+pub fn Input::on_node(Self, @arena.Handle[@scene.Node], (InputEvent) -> Outcome, while_paused? : Bool) -> ListenerId
+pub fn Input::pointer(Self, Int32) -> @math.Vec2?
+pub fn Input::pressed(Self, Key) -> Bool
+pub fn Input::released(Self, Key) -> Bool
+pub fn Input::remove(Self, ListenerId) -> Unit
+pub fn Input::remove_node(Self, @arena.Handle[@scene.Node]) -> Unit
+pub fn Input::reset(Self) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum InputEvent {
+  PointerDown(id~ : Int32, pos~ : @math.Vec2)
+  PointerMove(id~ : Int32, pos~ : @math.Vec2)
+  PointerUp(id~ : Int32, pos~ : @math.Vec2)
+  PointerCancel(id~ : Int32)
+  PointerHover(id~ : Int32, pos~ : @math.Vec2)
+  KeyDown(Key, repeat~ : Bool)
+  KeyUp(Key)
+  Wheel(delta~ : @math.Vec2, pos~ : @math.Vec2)
+}
+pub fn InputEvent::map_pos(Self, (@math.Vec2) -> @math.Vec2) -> Self
+pub fn InputEvent::pos(Self) -> @math.Vec2?
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum Key {
+  Left
+  Right
+  Up
+  Down
+  Space
+  Enter
+  Escape
+  Tab
+  Backspace
+  Shift
+  Control
+  Alt
+  Char(Char)
+  Other(String)
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct ListenerId(Int32)
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Outcome {
+  Pass
+  Consume
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Priority {
+  Early(Int32)
+  Node(@arena.Handle[@scene.Node])
+  Late(Int32)
+}
+
+// Type aliases
+
+// Traits

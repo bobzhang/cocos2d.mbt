@@ -1,0 +1,4 @@
+import {
+  "dii/cocos2d/math",
+  "dii/cocos2d/arena",
+}

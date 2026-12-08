@@ -1,0 +1,97 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dii/cocos2d/render"
+
+import {
+  "dii/cocos2d/arena",
+  "dii/cocos2d/math",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn batch(ArrayView[DrawCmd], clear? : @math.Color, view? : @math.Affine) -> RenderPlan
+
+pub fn quad(@math.Affine, @math.Rect, uv? : @math.Rect, color? : UInt32) -> FixedArray[Vertex]
+
+pub fn quad_uv(@math.Affine, @math.Rect, FixedArray[(Double, Double)], color? : UInt32) -> FixedArray[Vertex]
+
+pub fn scissor_pixels(@math.Affine, @math.Rect, @math.Size) -> (Int32, Int32, Int32, Int32)
+
+// Errors
+
+// Types and methods
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum Blend {
+  Normal
+  Additive
+  Multiply
+  Opaque
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Camera2D {
+  center : @math.Vec2
+  zoom : Double
+  viewport : @math.Size
+}
+pub fn Camera2D::Camera2D(@math.Size, center? : @math.Vec2, zoom? : Double) -> Self
+pub fn Camera2D::screen_to_world(Self, @math.Vec2) -> @math.Vec2
+pub fn Camera2D::view(Self) -> @math.Affine
+pub fn Camera2D::visible_rect(Self) -> @math.Rect
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DrawCmd {
+  Quad(Material, FixedArray[Vertex])
+  Triangles(Material, Array[Vertex], Array[Int32])
+  PushClip(@math.Rect)
+  PopClip
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum Filter {
+  Linear
+  Nearest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GpuOp {
+  Draw(material~ : Material, first~ : Int32, count~ : Int32)
+  SetClip(@math.Rect?)
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct Material {
+  texture : @arena.Handle[Texture]?
+  blend : Blend
+  filter : Filter
+}
+pub fn Material::Material(texture? : @arena.Handle[Texture], blend? : Blend, filter? : Filter) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RenderPlan {
+  clear : @math.Color
+  view : @math.Affine
+  vertices : Array[Vertex]
+  indices : Array[Int32]
+  ops : Array[GpuOp]
+}
+pub fn RenderPlan::summary(Self) -> String
+pub fn RenderPlan::to_ascii(Self, cols? : Int32, rows? : Int32) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Texture {
+  width : Int32
+  height : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Vertex {
+  x : Double
+  y : Double
+  u : Double
+  v : Double
+  color : UInt32
+}
+
+// Type aliases
+
+// Traits

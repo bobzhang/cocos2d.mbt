@@ -1,0 +1,26 @@
+import {
+  "dii/cocos2d/math",
+  "dii/cocos2d/render",
+  "moonbitlang/core/cmp",
+  "dii/cocos2d/scene",
+  "dii/cocos2d/director",
+  "dii/cocos2d/app",
+  "dii/cocos2d/text",
+  "dii/cocos2d/examples/common",
+  "moonbitlang/core/math" @libm,
+  "moonbitlang/core/random",
+}
+
+supported_targets = "js+native"
+
+pkgtype(kind: "executable")
+
+// The desktop backend (sokol on Metal) needs these macOS frameworks.
+
+options(
+  link: {
+    "native": {
+      "cc-link-flags": "-framework Cocoa -framework QuartzCore -framework Metal -framework MetalKit -framework CoreText -framework CoreGraphics -framework ImageIO -framework CoreFoundation",
+    },
+  },
+)

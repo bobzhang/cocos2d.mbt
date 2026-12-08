@@ -1,0 +1,142 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dii/cocos2d/scene"
+
+import {
+  "dii/cocos2d/action",
+  "dii/cocos2d/arena",
+  "dii/cocos2d/math",
+  "dii/cocos2d/render",
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+#derive(Eq, Hash, @debug.Debug)
+pub struct ActionId(Int32)
+
+pub struct Actions[E] {
+  // private fields
+}
+pub fn[E] Actions::is_running(Self[E], ActionId) -> Bool
+pub fn[E] Actions::length(Self[E]) -> Int32
+pub fn[E] Actions::new() -> Self[E]
+pub fn[E] Actions::run(Self[E], Scene, @arena.Handle[Node], @action.Action[E]) -> ActionId
+pub fn[E] Actions::step(Self[E], Scene, Double) -> Array[(@arena.Handle[Node], E)]
+pub fn[E] Actions::stop(Self[E], ActionId) -> Unit
+pub fn[E] Actions::stop_node(Self[E], @arena.Handle[Node]) -> Unit
+
+pub struct DrawContext {
+  world : @math.Affine
+  parent : @math.Affine
+  size : @math.Size
+  color : @math.Color
+  // private fields
+}
+pub fn DrawContext::fill_rect(Self, @math.Rect, color? : @math.Color, material? : @render.Material) -> Unit
+pub fn DrawContext::push(Self, @render.DrawCmd) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Image {
+  texture : @arena.Handle[@render.Texture]
+  texture_size : @math.Size
+  frame : @math.Rect
+  rotated : Bool
+  offset : @math.Vec2
+  source_size : @math.Size
+  flip_x : Bool
+  flip_y : Bool
+  blend : @render.Blend
+  filter : @render.Filter
+}
+pub fn Image::Image(@arena.Handle[@render.Texture], @math.Size, frame? : @math.Rect, rotated? : Bool, offset? : @math.Vec2, source_size? : @math.Size, flip_x? : Bool, flip_y? : Bool, blend? : @render.Blend, filter? : @render.Filter) -> Self
+pub fn Image::quad(Self, @math.Affine, @math.Size, UInt32) -> FixedArray[@render.Vertex]
+
+pub struct Node {
+  // private fields
+}
+
+pub struct NodeRef {
+  id : @arena.Handle[Node]
+  // private fields
+}
+pub fn NodeRef::alive(Self) -> Bool
+pub fn NodeRef::anchor(Self) -> @math.Vec2
+pub fn NodeRef::color(Self) -> @math.Color
+pub fn NodeRef::destroy(Self) -> Unit
+pub fn NodeRef::name(Self) -> String
+pub fn NodeRef::opacity(Self) -> Double
+pub fn NodeRef::pos(Self) -> @math.Vec2
+pub fn NodeRef::rotation(Self) -> Double
+pub fn NodeRef::scale(Self) -> @math.Vec2
+pub fn NodeRef::set_anchor(Self, @math.Vec2) -> Unit
+pub fn NodeRef::set_clip(Self, Bool) -> Unit
+pub fn NodeRef::set_color(Self, @math.Color) -> Unit
+pub fn NodeRef::set_name(Self, String) -> Unit
+pub fn NodeRef::set_opacity(Self, Double) -> Unit
+pub fn NodeRef::set_pos(Self, @math.Vec2) -> Unit
+pub fn NodeRef::set_rotation(Self, Double) -> Unit
+pub fn NodeRef::set_scale(Self, @math.Vec2) -> Unit
+pub fn NodeRef::set_size(Self, @math.Size) -> Unit
+pub fn NodeRef::set_skew(Self, @math.Vec2) -> Unit
+pub fn NodeRef::set_transform(Self, @math.Transform2D) -> Unit
+pub fn NodeRef::set_visible(Self, Bool) -> Unit
+pub fn NodeRef::set_visual(Self, Visual) -> Unit
+pub fn NodeRef::set_z(Self, Int32) -> Unit
+pub fn NodeRef::size(Self) -> @math.Size
+pub fn NodeRef::transform(Self) -> @math.Transform2D
+pub fn NodeRef::visible(Self) -> Bool
+pub fn NodeRef::visual(Self) -> Visual
+pub fn NodeRef::z(Self) -> Int32
+pub impl @action.Target for NodeRef
+
+pub struct Scene {
+  // private fields
+}
+pub fn Scene::child_named(Self, @arena.Handle[Node], String) -> @arena.Handle[Node]?
+pub fn Scene::children(Self, @arena.Handle[Node]) -> Array[@arena.Handle[Node]]
+pub fn Scene::count(Self) -> Int32
+pub fn Scene::destroy(Self, @arena.Handle[Node]) -> Unit
+pub fn Scene::draw_commands(Self) -> Array[@render.DrawCmd]
+pub fn Scene::draw_order(Self) -> Array[@arena.Handle[Node]]
+pub fn Scene::find(Self, String, from? : @arena.Handle[Node]) -> @arena.Handle[Node]?
+pub fn Scene::is_alive(Self, @arena.Handle[Node]) -> Bool
+pub fn Scene::is_visible(Self, @arena.Handle[Node]) -> Bool
+pub fn Scene::new() -> Self
+pub fn Scene::node(Self, @arena.Handle[Node]) -> NodeRef
+pub fn Scene::nodes_at(Self, @math.Vec2) -> Array[@arena.Handle[Node]]
+pub fn Scene::parent(Self, @arena.Handle[Node]) -> @arena.Handle[Node]?
+pub fn Scene::render(Self, @render.Camera2D, clear? : @math.Color) -> @render.RenderPlan
+pub fn Scene::reparent(Self, @arena.Handle[Node], @arena.Handle[Node]) -> Bool
+pub fn Scene::root(Self) -> @arena.Handle[Node]
+pub fn Scene::spawn(Self, parent? : @arena.Handle[Node], visual? : Visual, pos? : @math.Vec2, size? : @math.Size, anchor? : @math.Vec2, z? : Int32, name? : String, color? : @math.Color) -> @arena.Handle[Node]
+pub fn Scene::to_local(Self, @arena.Handle[Node], @math.Vec2) -> @math.Vec2?
+pub fn Scene::to_world(Self, @arena.Handle[Node], @math.Vec2) -> @math.Vec2
+pub fn Scene::update(Self, Double) -> Unit
+pub fn Scene::world_transform(Self, @arena.Handle[Node]) -> @math.Affine
+
+#derive(@debug.Debug)
+pub(all) struct UpdateContext {
+  dt : Double
+  world : @math.Affine
+  parent : @math.Affine
+}
+
+pub(all) enum Visual {
+  Empty
+  Sprite(Image)
+  Solid
+  Custom(&Draw)
+}
+
+// Type aliases
+pub type NodeId = @arena.Handle[Node]
+
+// Traits
+pub(open) trait Draw {
+  fn draw(Self, DrawContext) -> Unit
+  fn update(Self, UpdateContext) -> Unit = _
+  fn animated(Self) -> Bool = _
+}

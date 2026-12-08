@@ -1,0 +1,56 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dii/cocos2d/atlas"
+
+import {
+  "dii/cocos2d/arena",
+  "dii/cocos2d/math",
+  "dii/cocos2d/render",
+  "dii/cocos2d/scene",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn compose(ArrayView[(String, Int32, Int32, Bytes)], max_width? : Int32, padding? : Int32) -> (Bytes, Atlas) raise AtlasError
+
+pub fn pack(ArrayView[(Int32, Int32)], max_width? : Int32, padding? : Int32) -> Packing
+
+pub fn parse_texturepacker(String) -> Atlas raise AtlasError
+
+// Errors
+pub suberror AtlasError {
+  BadJson(String)
+  BadFrame(name~ : String, String)
+}
+pub impl Show for AtlasError
+
+// Types and methods
+pub struct Atlas {
+  image : String
+  size : @math.Size
+  // private fields
+}
+pub fn Atlas::add(Self, String, SpriteFrame) -> Unit
+pub fn Atlas::frame(Self, String) -> SpriteFrame?
+pub fn Atlas::image(Self, @arena.Handle[@render.Texture], String, blend? : @render.Blend, filter? : @render.Filter) -> @scene.Image?
+pub fn Atlas::images(Self, @arena.Handle[@render.Texture], Array[String], blend? : @render.Blend, filter? : @render.Filter) -> Array[@scene.Image]
+pub fn Atlas::names(Self) -> Array[String]
+pub fn Atlas::new(image? : String, size~ : @math.Size) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Packing {
+  width : Int32
+  height : Int32
+  positions : Array[(Int32, Int32)]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SpriteFrame {
+  rect : @math.Rect
+  rotated : Bool
+  offset : @math.Vec2
+  source_size : @math.Size
+}
+
+// Type aliases
+
+// Traits

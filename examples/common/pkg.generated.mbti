@@ -1,0 +1,44 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dii/cocos2d/examples/common"
+
+import {
+  "dii/cocos2d/arena",
+  "dii/cocos2d/math",
+  "dii/cocos2d/scene",
+}
+
+// Values
+pub fn ball_pixels(Int32) -> Bytes
+
+pub fn checker_pixels(Int32) -> Bytes
+
+pub fn glow_pixels(Int32) -> Bytes
+
+pub fn gradient_pixels(Int32, Int32, @math.Color, @math.Color) -> Bytes
+
+pub fn hsv(Double, Double, Double, a? : Double) -> @math.Color
+
+pub fn invader_pixels() -> Bytes
+
+pub fn rgba(Int32, Int32, (Double, Double) -> @math.Color) -> Bytes
+
+pub fn spawn_text(@scene.Scene, String, pos~ : @math.Vec2, pixel? : Double, color? : @math.Color, anchor? : @math.Vec2, parent? : @arena.Handle[@scene.Node], z? : Int32) -> (@arena.Handle[@scene.Node], PixelText)
+
+pub fn star_pixels(Int32) -> Bytes
+
+// Errors
+
+// Types and methods
+pub struct PixelText {
+  pixel : Double
+  // private fields
+}
+pub fn PixelText::measure(Self) -> @math.Size
+pub fn PixelText::new(String, pixel? : Double) -> Self
+pub fn PixelText::set(Self, @scene.Scene, @arena.Handle[@scene.Node], String) -> Unit
+pub fn PixelText::text(Self) -> String
+pub impl @scene.Draw for PixelText
+
+// Type aliases
+
+// Traits

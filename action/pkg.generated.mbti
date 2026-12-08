@@ -1,0 +1,122 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dii/cocos2d/action"
+
+import {
+  "dii/cocos2d/math",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror NotReversible {
+  NotReversible(String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Action[E] {
+  Place(@math.Vec2)
+  SetVisible(Bool)
+  RemoveSelf
+  Emit(E)
+  Wait(Double)
+  MoveBy(@math.Vec2, dur~ : Double)
+  MoveTo(@math.Vec2, dur~ : Double)
+  RotateBy(Double, dur~ : Double)
+  RotateTo(Double, dur~ : Double)
+  ScaleBy(@math.Vec2, dur~ : Double)
+  ScaleTo(@math.Vec2, dur~ : Double)
+  FadeTo(Double, dur~ : Double)
+  TintTo(@math.Color, dur~ : Double)
+  Seq(Array[Action[E]])
+  Par(Array[Action[E]])
+  Repeat(Action[E], Int32)
+  Forever(Action[E])
+  Eased(Ease, Action[E])
+  Speed(Double, Action[E])
+}
+pub fn[E] Action::duration(Self[E]) -> Duration
+pub fn[E] Action::ease(Self[E], Ease) -> Self[E]
+pub fn[E] Action::forever(Self[E]) -> Self[E]
+pub fn[E] Action::reversed(Self[E]) -> Self[E] raise NotReversible
+pub fn[E] Action::run(Self[E], &Target) -> Runner[E]
+pub fn[E] Action::sample(Self[E], Props, Double) -> (Props, Array[E])
+pub fn[E] Action::speed(Self[E], Double) -> Self[E]
+pub fn[E] Action::times(Self[E], Int32) -> Self[E]
+pub impl[E] Add for Action[E]
+pub impl[E] BitOr for Action[E]
+
+#derive(Eq, Hash, @debug.Debug, @json.ToJson)
+pub(all) enum Curve {
+  Quad
+  Cubic
+  Quart
+  Quint
+  Sine
+  Expo
+  Circ
+  Back(overshoot~ : Double)
+  Elastic(period~ : Double)
+  Bounce
+}
+pub fn Curve::ease_in(Self, Double) -> Double
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum Duration {
+  Finite(Double)
+  Infinite
+}
+pub impl Add for Duration
+
+#derive(Eq, Hash, @debug.Debug, @json.ToJson)
+pub(all) enum Ease {
+  Linear
+  In(Curve)
+  Out(Curve)
+  InOut(Curve)
+  Bezier(Double, Double, Double, Double)
+}
+pub fn Ease::apply(Self, Double) -> Double
+pub fn Ease::invert(Self) -> Self
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct Props {
+  mut pos : @math.Vec2
+  mut rotation : Double
+  mut scale : @math.Vec2
+  mut opacity : Double
+  mut color : @math.Color
+  mut visible : Bool
+  mut removed : Bool
+}
+pub fn Props::Props(pos? : @math.Vec2, rotation? : Double, scale? : @math.Vec2, opacity? : Double, color? : @math.Color, visible? : Bool) -> Self
+pub fn Props::copy(Self) -> Self
+pub impl Target for Props
+
+pub struct Runner[E] {
+  // private fields
+}
+pub fn[E] Runner::elapsed(Self[E]) -> Double
+pub fn[E] Runner::is_done(Self[E]) -> Bool
+pub fn[E] Runner::step(Self[E], Double) -> Array[E]
+
+// Type aliases
+
+// Traits
+pub(open) trait Target {
+  fn pos(Self) -> @math.Vec2
+  fn set_pos(Self, @math.Vec2) -> Unit
+  fn rotation(Self) -> Double
+  fn set_rotation(Self, Double) -> Unit
+  fn scale(Self) -> @math.Vec2
+  fn set_scale(Self, @math.Vec2) -> Unit
+  fn opacity(Self) -> Double
+  fn set_opacity(Self, Double) -> Unit
+  fn color(Self) -> @math.Color
+  fn set_color(Self, @math.Color) -> Unit
+  fn set_visible(Self, Bool) -> Unit
+  fn remove_self(Self) -> Unit
+}
