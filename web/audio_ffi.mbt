@@ -12,7 +12,7 @@ extern "js" fn js_audio_create() -> AudioState =
   #|    masterVol: 1.0,
   #|    unlocked: false,
   #|    paused: false,
-  #|    transitioning: false,
+  #|    suspending: false,
   #|    detachUnlock: null,
   #|    sounds: new Map(), // slot -> { pcm, buffer, pendingBytes, onReady, onError }
   #|    voices: new Map(), // id -> { src, gain, panner }
@@ -49,46 +49,46 @@ extern "js" fn js_audio_create() -> AudioState =
   #|  state.decodePending = decodePending;
   #|  const syncPause = () => {
   #|    const ctx = state.ctx;
-  #|    if (!ctx || state.transitioning) return;
+  #|    if (!ctx) return;
   #|    const wantSuspended = state.paused || !state.unlocked;
-  #|    if (wantSuspended && ctx.state === "running") {
-  #|      state.transitioning = true;
-  #|      try {
-  #|        const p = ctx.suspend();
-  #|        if (p && typeof p.then === "function") {
-  #|          p.then(
-  #|            () => {
-  #|              state.transitioning = false;
-  #|              if (!state.paused && state.unlocked) syncPause();
-  #|            },
-  #|            () => { state.transitioning = false; }
-  #|          );
-  #|        } else {
-  #|          state.transitioning = false;
+  #|    if (wantSuspended) {
+  #|      if (ctx.state === "running" && !state.suspending) {
+  #|        state.suspending = true;
+  #|        try {
+  #|          const p = ctx.suspend();
+  #|          if (p && typeof p.then === "function") {
+  #|            p.then(
+  #|              () => {
+  #|                state.suspending = false;
+  #|                if (!state.paused && state.unlocked) syncPause();
+  #|              },
+  #|              () => { state.suspending = false; }
+  #|            );
+  #|          } else {
+  #|            state.suspending = false;
+  #|          }
+  #|        } catch (_) {
+  #|          state.suspending = false;
   #|        }
-  #|      } catch (_) {
-  #|        state.transitioning = false;
   #|      }
-  #|    } else if (!wantSuspended && ctx.state === "suspended") {
-  #|      state.transitioning = true;
+  #|    } else if (ctx.state !== "running") {
+  #|      // Never gate resume() on an earlier pending resume(): without user
+  #|      // activation (e.g. touchstart/pointerdown), browsers keep that promise
+  #|      // pending until a later activating event (touchend/pointerup/click)
+  #|      // calls resume() again.
   #|      try {
   #|        const p = ctx.resume();
   #|        if (p && typeof p.then === "function") {
   #|          p.then(
   #|            () => {
-  #|              state.transitioning = false;
   #|              if (ctx.state === "running" && state.detachUnlock) state.detachUnlock();
   #|              if (state.paused) syncPause();
   #|            },
-  #|            () => { state.transitioning = false; }
+  #|            () => {}
   #|          );
-  #|        } else {
-  #|          state.transitioning = false;
   #|        }
-  #|      } catch (_) {
-  #|        state.transitioning = false;
-  #|      }
-  #|    } else if (!wantSuspended && ctx.state === "running" && state.detachUnlock) {
+  #|      } catch (_) {}
+  #|    } else if (state.detachUnlock) {
   #|      state.detachUnlock();
   #|    }
   #|  };
@@ -99,6 +99,9 @@ extern "js" fn js_audio_create() -> AudioState =
   #|    if (!Ctor) return null;
   #|    try {
   #|      const ctx = new Ctor();
+  #|      ctx.onstatechange = () => {
+  #|        if (ctx.state === "running" && state.detachUnlock) state.detachUnlock();
+  #|      };
   #|      const master = ctx.createGain();
   #|      master.gain.value = state.masterVol;
   #|      master.connect(ctx.destination);
