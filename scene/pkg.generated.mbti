@@ -88,6 +88,7 @@ pub fn NodeRef::alive(Self) -> Bool
 pub fn NodeRef::anchor(Self) -> @math.Vec2
 pub fn NodeRef::color(Self) -> @math.Color
 pub fn NodeRef::destroy(Self) -> Unit
+pub fn NodeRef::frame(Self) -> Int32?
 pub fn NodeRef::frames(Self) -> Array[Image]
 pub fn NodeRef::mask(Self) -> Mask?
 pub fn NodeRef::name(Self) -> String

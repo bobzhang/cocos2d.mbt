@@ -63,8 +63,12 @@ sprite-frame animation (`Animate`), `Parallax`, `ui/`, and `examples/widgets`.
     `@render.max_mask_depth = 32` in `render::batch`; deeper masks drop their
     stencil geometry and draw content under the enclosing mask.
   - `Scene::nodes_at` tracks active ancestor stencil masks (normal, inverted,
-    nested, and combined clip+mask) so masked-out content does not intercept
-    pointer events.
+    nested up to `@render.max_mask_depth = 32`, and combined clip+mask) so
+    masked-out content does not intercept pointer events. Stencil hit-testing
+    evaluates stencil geometry (`Solid`/`Sprite`/`NineSlice` bounds or exact
+    `Custom` triangles) plus node opacity/color alpha against
+    `alpha_threshold`; GPU texture texels are not duplicated in CPU RAM (per
+    `DESIGN.md` §0).
   - `Scene::detach` clears mask ownership if a stencil is reparented away, and
     `NodeRef::set_mask(None)` (or replacing the stencil) hides the displaced
     stencil node so it does not leak as visible content. Zero-alpha stencil
@@ -112,15 +116,17 @@ sprite-frame animation (`Animate`), `Parallax`, `ui/`, and `examples/widgets`.
 - `ui::Button`: wraps a scene node (`Sprite`, `NineSlice`, or `Solid`) with
   optional `pressed`/`disabled` visuals, optional centered `@text.Label`,
   `press_scale`, `enabled`/`disabled` state (preserving externally modified
-  scale when disabling an unpressed button), `cancel()`, pause/lost-delivery
-  press recovery via `Input::pointer`, and pointer-claiming input via
-  `Input::on_node` + `Consume`. Hit-testing during drag/release un-scales by
-  `press_scale` around the anchor to prevent edge flicker when `press_scale < 1`.
+  scale when disabling an unpressed button), `cancel()`, clip/mask-aware
+  drag/release containment via `Scene::nodes_at` at unpressed scale, and
+  pointer-claiming input via `Input::on_node` + `Consume`. `ButtonState` holds
+  no back-reference to `Input`, keeping native reference counting cycle-free.
 - `ui::ProgressBar`: `Custom(&Draw)` widget supporting `LeftToRight`,
   `RightToLeft`, `BottomToTop`, `TopToBottom`, `RadialCW`, and `RadialCCW`
   modes, optional `track` visual, `padding`, UV-cropped `Sprite` fill (honoring
   trimmed atlas `source_size`/`offset` in both linear and radial modes),
-  `NineSlice` fill, and box-perimeter triangle-fan radial wedges.
+  `NineSlice` fill, and box-perimeter triangle-fan radial wedges. Note: in
+  radial modes (`RadialCW`/`RadialCCW`), a `NineSlice` fill uses its underlying
+  image stretched to the inner box rather than 9-slicing corners.
 
 ## 6. Demo (`examples/widgets/`)
 

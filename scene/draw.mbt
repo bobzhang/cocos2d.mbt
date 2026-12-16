@@ -48,10 +48,14 @@ fn Scene::walk(self : Scene) -> Array[Step] {
     } else {
       clip
     }
+    let owned_stencil : Mask? = match n.mask {
+      Some(m) if self.is_alive(m.stencil) && self.parent(m.stencil) == Some(id) =>
+        Some(m)
+      _ => None
+    }
     let active_mask : Mask? = if !in_stencil {
-      match n.mask {
-        Some(m) if self.is_alive(m.stencil) &&
-          self.parent(m.stencil) == Some(id) => {
+      match owned_stencil {
+        Some(m) => {
           steps.push(
             EnterMask(alpha_threshold=m.alpha_threshold, inverted=m.inverted),
           )
@@ -61,12 +65,15 @@ fn Scene::walk(self : Scene) -> Array[Step] {
           steps.push(UseMask)
           Some(m)
         }
-        _ => None
+        None => None
       }
     } else {
       None
     }
-    let stencil_id = active_mask.map(m => m.stencil)
+    // Always skip this node's own stencil child during normal child traversal,
+    // even inside an enclosing stencil subtree, so nested stencil-only nodes
+    // never leak into the outer mask geometry.
+    let stencil_id = owned_stencil.map(m => m.stencil)
     let kids = self.sorted_children(n)
     for k in kids {
       if stencil_id == Some(k) {
@@ -295,25 +302,50 @@ fn node_covers_stencil(
 pub fn Scene::nodes_at(self : Scene, p : @math.Vec2) -> Array[NodeId] {
   let hits = []
   let masks : Array[HitMask] = []
+  // Mirror `render::batch`'s depth cap (`@render.max_mask_depth`) so hit-testing
+  // agrees with rendering on masks deeper than 32.
+  let ignored_masks : Array[Bool] = []
   for step in self.walk() {
     match step {
       EnterClip(_) | LeaveClip => ()
       EnterMask(alpha_threshold~, inverted~) =>
-        masks.push({ inverted, alpha_threshold, defining: true, hit: false, })
-      UseMask => if masks.last() is Some(m) { m.defining = false }
-      LeaveMask => ignore(masks.pop())
+        if !ignored_masks.is_empty() ||
+          (masks.last() is Some(m) && m.defining) ||
+          masks.length() >= @render.max_mask_depth {
+          ignored_masks.push(true)
+        } else {
+          masks.push({ inverted, alpha_threshold, defining: true, hit: false, })
+        }
+      UseMask =>
+        if !ignored_masks.is_empty() {
+          ignored_masks[ignored_masks.length() - 1] = false
+        } else if masks.last() is Some(m) {
+          m.defining = false
+        }
+      LeaveMask =>
+        if !ignored_masks.is_empty() {
+          ignore(ignored_masks.pop())
+        } else {
+          ignore(masks.pop())
+        }
       Visit(id~, node=n, world~, parent~, alpha~, clip~, stencil~) => {
         if clip is Some(c) && !c.contains(p) {
           continue
         }
         if stencil {
-          if masks.last() is Some(m) && m.defining && !m.hit {
+          if ignored_masks.is_empty() &&
+            masks.last() is Some(m) &&
+            m.defining &&
+            !m.hit {
             let a = alpha * n.color.a
             if (m.alpha_threshold <= 0.0 || a >= m.alpha_threshold) &&
               node_covers_stencil(n, world, parent, a, p) {
               m.hit = true
             }
           }
+          continue
+        }
+        if ignored_masks.last() == Some(true) {
           continue
         }
         let mut masked_out = false

@@ -17,6 +17,7 @@ pub struct Node {
   priv mut name : String
   priv mut visual : Visual
   priv mut frames : Array[Image]
+  priv mut current_frame : Int32?
 }
 
 ///|
@@ -52,6 +53,7 @@ fn new_node(order : Int64, visual : Visual) -> Node {
     name: "",
     visual,
     frames: [],
+    current_frame: None,
   }
 }
 

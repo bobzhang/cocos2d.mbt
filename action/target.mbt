@@ -14,7 +14,13 @@ pub(open) trait Target {
   fn set_color(Self, @math.Color) -> Unit
   fn set_visible(Self, Bool) -> Unit
   fn remove_self(Self) -> Unit
+  fn frame(Self) -> Int32? = _
   fn set_frame(Self, Int32) -> Unit = _
+}
+
+///|
+impl Target with fn frame(_self) {
+  None
 }
 
 ///|
@@ -112,6 +118,11 @@ pub impl Target for Props with fn set_visible(self, v) {
 ///|
 pub impl Target for Props with fn remove_self(self) {
   self.removed = true
+}
+
+///|
+pub impl Target for Props with fn frame(self) {
+  Some(self.frame)
 }
 
 ///|

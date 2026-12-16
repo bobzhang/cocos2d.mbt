@@ -115,4 +115,16 @@ test "sprite-frame animation swaps images through Animate and reversed" {
   s.node(hero).set_frame(99)
   s.node(hero).set_frame(-1)
   inspect(s.render(cam).to_ascii(cols=2, rows=1), content="AA")
+  // Rewinding an eased Wait + Animate restores the sprite's original frame via Target::frame.
+  s.node(hero).set_frame(2)
+  let _ = acts.run(
+    s,
+    hero,
+    (@action.Wait(0.8) + Animate([0], dur=0.2)).ease(Out(Bounce)),
+  )
+  let _ = acts.step(s, 0.36)
+  debug_inspect(s.node(hero).frame(), content="Some(0)")
+  let _ = acts.step(s, 0.19)
+  debug_inspect(s.node(hero).frame(), content="Some(2)")
+  inspect(s.render(cam).to_ascii(cols=2, rows=1), content="CC")
 }

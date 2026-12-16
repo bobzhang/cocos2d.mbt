@@ -71,4 +71,15 @@ test "animate: eased sequence restores earlier frame on Bounce rewind" {
   // At t=1.0 (+0.45), reaches end (frame 1).
   let _ = r.step(0.45)
   debug_inspect((p.frame, r.is_done()), content="(1, true)")
+  // Rewinding BEFORE an Animate child's start restores the original pre-animation frame!
+  let wait_then_anim : @action.Action[Unit] = (@action.Wait(0.8) +
+  Animate([1], dur=0.2)).ease(Out(Bounce))
+  let p2 = @action.Props(frame=5)
+  let r2 = wait_then_anim.run(p2)
+  let _ = r2.step(0.36) // enters Animate([1]) -> frame 1
+  debug_inspect(p2.frame, content="1")
+  let _ = r2.step(0.19) // bounces back before 0.8 -> restores original frame 5!
+  debug_inspect(p2.frame, content="5")
+  let _ = r2.step(0.45) // finishes at frame 1
+  debug_inspect((p2.frame, r2.is_done()), content="(1, true)")
 }

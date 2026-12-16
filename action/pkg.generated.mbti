@@ -122,5 +122,6 @@ pub(open) trait Target {
   fn set_color(Self, @math.Color) -> Unit
   fn set_visible(Self, Bool) -> Unit
   fn remove_self(Self) -> Unit
+  fn frame(Self) -> Int32? = _
   fn set_frame(Self, Int32) -> Unit = _
 }

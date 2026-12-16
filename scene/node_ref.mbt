@@ -243,7 +243,10 @@ pub fn NodeRef::visual(self : NodeRef) -> Visual {
 
 ///|
 pub fn NodeRef::set_visual(self : NodeRef, v : Visual) -> Unit {
-  self.edit(n => n.visual = v)
+  self.edit(n => {
+    n.visual = v
+    n.current_frame = None
+  })
 }
 
 ///|
@@ -254,9 +257,22 @@ pub fn NodeRef::frames(self : NodeRef) -> Array[Image] {
 
 ///|
 /// Attach sprite frames so `set_frame` (and `@action.Animate`) can swap the
-/// node's `Sprite` visual by index.
+/// node's `Sprite` visual by index. If the node's current `Sprite` matches a
+/// frame in `frames`, `frame()` is initialized to that index.
 pub fn NodeRef::set_frames(self : NodeRef, frames : Array[Image]) -> Unit {
-  self.edit(n => n.frames = frames.copy())
+  self.edit(n => {
+    n.frames = frames.copy()
+    n.current_frame = match n.visual {
+      Sprite(cur) => n.frames.search_by(f => f == cur)
+      _ => None
+    }
+  })
+}
+
+///|
+/// Current frame index in `frames()`, or `None` if no frame is active.
+pub fn NodeRef::frame(self : NodeRef) -> Int32? {
+  self.read(n => n.current_frame, None)
 }
 
 ///|
@@ -265,6 +281,7 @@ pub fn NodeRef::set_frame(self : NodeRef, index : Int32) -> Unit {
   self.edit(n => {
     if index >= 0 && index < n.frames.length() {
       n.visual = Sprite(n.frames[index])
+      n.current_frame = Some(index)
     }
   })
 }
@@ -332,6 +349,11 @@ pub impl @action.Target for NodeRef with fn set_visible(self, v) {
 ///|
 pub impl @action.Target for NodeRef with fn remove_self(self) {
   NodeRef::destroy(self)
+}
+
+///|
+pub impl @action.Target for NodeRef with fn frame(self) {
+  NodeRef::frame(self)
 }
 
 ///|

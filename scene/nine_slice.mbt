@@ -105,31 +105,33 @@ pub fn Image::nine_slice_quads(
   let raw_t = if insets.top > 0.0 { insets.top } else { 0.0 }
   let (il0, ir0) = if s.flip_x { (raw_r, raw_l) } else { (raw_l, raw_r) }
   let (ib0, it0) = if s.flip_y { (raw_t, raw_b) } else { (raw_b, raw_t) }
-  // Source-space insets cannot exceed the untrimmed source size.
-  let (il, ir) = if il0 + ir0 > sw {
+  // Source-space insets cannot exceed the untrimmed source size. When
+  // opposite insets meet or exceed the source dimension, there is no center
+  // slice in source space, so partition the destination span directly between
+  // the two end caps to avoid leaving an empty gap in the middle.
+  let (il, ir, dl, dr) = if il0 + ir0 >= sw {
     let k = sw / (il0 + ir0)
-    (il0 * k, ir0 * k)
+    let il = il0 * k
+    let ir = sw - il
+    let dl = w * (il / sw)
+    (il, ir, dl, w - dl)
+  } else if il0 + ir0 > w {
+    let k = w / (il0 + ir0)
+    (il0, ir0, il0 * k, ir0 * k)
   } else {
-    (il0, ir0)
+    (il0, ir0, il0, ir0)
   }
-  let (ib, it) = if ib0 + it0 > sh {
+  let (ib, it, db, dt) = if ib0 + it0 >= sh {
     let k = sh / (ib0 + it0)
-    (ib0 * k, it0 * k)
+    let ib = ib0 * k
+    let it = sh - ib
+    let db = h * (ib / sh)
+    (ib, it, db, h - db)
+  } else if ib0 + it0 > h {
+    let k = h / (ib0 + it0)
+    (ib0, it0, ib0 * k, it0 * k)
   } else {
-    (ib0, it0)
-  }
-  // Destination-space corner sizes shrink proportionally if node is smaller.
-  let (dl, dr) = if il + ir > w {
-    let k = w / (il + ir)
-    (il * k, ir * k)
-  } else {
-    (il, ir)
-  }
-  let (db, dt) = if ib + it > h {
-    let k = h / (ib + it)
-    (ib * k, it * k)
-  } else {
-    (ib, it)
+    (ib0, it0, ib0, it0)
   }
   let sxs : FixedArray[Double] = [0.0, il, sw - ir, sw]
   let sys : FixedArray[Double] = [0.0, ib, sh - it, sh]

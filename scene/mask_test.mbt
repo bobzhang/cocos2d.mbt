@@ -265,6 +265,86 @@ test "nodes_at tests exact geometry of Custom stencil with non-zero size" {
 }
 
 ///|
+test "nested stencil-only child inside a stencil subtree does not leak into outer mask" {
+  let s = @scene.Scene::new()
+  let outer = s.spawn(name="outer")
+  // Outer stencil occupies left half [0..80] × [0..80].
+  let outer_stencil = s.spawn(
+    parent=outer,
+    visual=Solid,
+    pos=v(0, 0),
+    size=@math.Size(80, 80),
+    name="outer_stencil",
+  )
+  // An inner stencil-only child attached as a mask on outer_stencil occupying
+  // the right half [80..160]: it must NOT leak into outer's stencil geometry!
+  let inner_stencil = s.spawn(
+    parent=outer_stencil,
+    visual=Solid,
+    pos=v(80, 0),
+    size=@math.Size(80, 80),
+    name="inner_stencil",
+  )
+  s.node(outer_stencil).set_mask(Some(@scene.Mask(inner_stencil)))
+  s.node(outer).set_mask(Some(@scene.Mask(outer_stencil)))
+  let _ = s.spawn(
+    parent=outer,
+    visual=sprite(0, 160, 80),
+    anchor=@math.zero,
+    name="content",
+  )
+  let cam = @render.Camera2D(@math.Size(160, 80))
+  // Only left half [0..80] should render and be hit-testable, never right half!
+  inspect(
+    s.render(cam).to_ascii(cols=8, rows=2),
+    content=(
+      #|AAAA....
+      #|AAAA....
+    ),
+  )
+  debug_inspect(
+    (names(s, s.nodes_at(v(40, 40))), names(s, s.nodes_at(v(120, 40)))),
+    content=(
+      #|(["content"], [])
+    ),
+  )
+}
+
+///|
+test "nodes_at mirrors render.max_mask_depth cap" {
+  let s = @scene.Scene::new()
+  let mut parent = s.root()
+  for _ in 0..<@render.max_mask_depth {
+    let m = s.spawn(parent~)
+    let st = s.spawn(parent=m, visual=Solid, size=@math.Size(100, 100))
+    s.node(m).set_mask(Some(@scene.Mask(st)))
+    parent = m
+  }
+  // 33rd mask's stencil is far away [500..600], but since it exceeds max_mask_depth
+  // it is ignored by both render::batch and nodes_at.
+  let deep = s.spawn(parent~)
+  let far_st = s.spawn(
+    parent=deep,
+    visual=Solid,
+    pos=v(500, 500),
+    size=@math.Size(10, 10),
+  )
+  s.node(deep).set_mask(Some(@scene.Mask(far_st)))
+  let _ = s.spawn(
+    parent=deep,
+    visual=sprite(0, 100, 100),
+    anchor=@math.zero,
+    name="deep_target",
+  )
+  debug_inspect(
+    names(s, s.nodes_at(v(50, 50))),
+    content=(
+      #|["deep_target"]
+    ),
+  )
+}
+
+///|
 test "zero-alpha stencil geometry masks when alpha_threshold == 0, skipped when > 0" {
   let s = @scene.Scene::new()
   let clipper = s.spawn(name="clipper")

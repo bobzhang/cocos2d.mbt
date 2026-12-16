@@ -191,3 +191,34 @@ test "nine-slice preserves trimmed atlas margins (source_size + offset + flips)"
     content="(0, 8, 92, 96)",
   )
 }
+
+///|
+test "nine-slice leaves no center gap when opposite insets >= source dimension" {
+  let s = @scene.Scene::new()
+  let img = @scene.Image(@arena.Handle::from_raw(0), @math.Size(32, 32))
+  // Insets sum to 48 > 32 in both axes, stretched onto a 100×60 panel.
+  let _ = s.spawn(
+    visual=NineSlice(img, @scene.Insets(24, 24, 20, 20)),
+    size=@math.Size(100, 60),
+    anchor=@math.zero,
+  )
+  let cmds = s.draw_commands()
+  // 2×2 partition (no empty center gap): 4 quads covering [0..50] & [50..100] × [0..30] & [30..60].
+  inspect(cmds.length(), content="4")
+  guard cmds[0] is Quad(_, bl) else { fail("expected quad") }
+  guard cmds[1] is Quad(_, br) else { fail("expected quad") }
+  debug_inspect(
+    (bl[0].x, bl[1].x, br[0].x, br[1].x),
+    content="(0, 50, 50, 100)",
+  )
+  let plan = s.render(@render.Camera2D(@math.Size(100, 60)))
+  inspect(
+    plan.to_ascii(cols=10, rows=4),
+    content=(
+      #|AAAAAAAAAA
+      #|AAAAAAAAAA
+      #|AAAAAAAAAA
+      #|AAAAAAAAAA
+    ),
+  )
+}

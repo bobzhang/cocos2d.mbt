@@ -254,9 +254,16 @@ fn[E] make_apply(a : Action[E], t : &Target) -> (Double) -> Unit {
       }
     }
     Animate(frames, ..) => {
+      let start = t.frame()
       let n = frames.length()
       p => {
-        if n > 0 {
+        if p < 0.0 {
+          if start is Some(f) {
+            t.set_frame(f)
+          } else if n > 0 {
+            t.set_frame(frames[0])
+          }
+        } else if n > 0 {
           let idx = @libm.floor(p * n.to_double() + 1.0e-9)
             .to_int()
             .clamp(min=0, max=n - 1)
@@ -280,6 +287,35 @@ fn[E] fire(a : Action[E], t : &Target, out : Array[E]) -> Unit {
 }
 
 ///|
+/// Rewind a previously entered seekable cursor back to before its start:
+/// delta tweens undo to progress `0.0`, and `Animate` restores the frame it
+/// captured before starting (`p = -1.0`).
+fn[E] Cursor::reset(self : Cursor[E], t : &Target) -> Unit {
+  match self {
+    Leaf(s) =>
+      if s.apply is Some(apply) {
+        match s.recipe {
+          Animate(_, ..) => apply(-1.0)
+          _ => apply(0.0)
+        }
+      }
+    Seq(s) =>
+      for i = s.cursors.length() - 1; i >= 0; i = i - 1 {
+        if s.cursors[i] is Some(c) {
+          c.reset(t)
+        }
+      }
+    Par(s) =>
+      for c in s.cursors {
+        c.reset(t)
+      }
+    Eased(s) => s.inner.reset(t)
+    Speed(_, inner) => inner.reset(t)
+    Instant(_) | Loop(_) | Through(_) => ()
+  }
+}
+
+///|
 /// Jump a seekable cursor to local time `time` (may lie outside its duration).
 fn[E] Cursor::seek(self : Cursor[E], time : Double, t : &Target) -> Unit {
   match self {
@@ -295,6 +331,8 @@ fn[E] Cursor::seek(self : Cursor[E], time : Double, t : &Target) -> Unit {
       let p = if s.dur == 0.0 {
         if time >= 0.0 {
           1.0
+        } else if s.recipe is Animate(_, ..) {
+          -1.0
         } else {
           0.0
         }
@@ -318,12 +356,12 @@ fn[E] Cursor::seek(self : Cursor[E], time : Double, t : &Target) -> Unit {
           break
         }
       }
-      // Rewind any previously entered future children first so their deltas
-      // are undone before active/earlier absolute tweens (Animate/FadeTo/
-      // TintTo) re-apply their values at `time`.
+      // Rewind any previously entered future children back before their start
+      // so their deltas are undone and `Animate` restores its pre-start frame
+      // before active/earlier tweens re-apply their values at `time`.
       for i = n - 1; i > last_active; i = i - 1 {
         if s.cursors[i] is Some(c) {
-          c.seek(0.0, t)
+          c.reset(t)
         }
       }
       for i in 0..<=last_active {

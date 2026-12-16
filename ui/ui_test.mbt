@@ -239,39 +239,64 @@ test "button swaps pressed/disabled visuals and progress bar honors vertical + N
 }
 
 ///|
-test "button recovers cleanly when released while paused and preserves scale on disable" {
+test "button honors cancel, focus_lost, external scale on disable, and clip/mask containment" {
   let s = @scene.Scene::new()
   let inp = @input.Input::new()
   let clicks = Ref(0)
+  // Clipped parent panel [0..60] × [0..60]; button spans [20..100] × [15..45]
+  // so [60..100] is clipped out!
+  let panel = s.spawn(pos=v(0, 0), size=@math.Size(60, 60))
+  s.node(panel).set_clip(true)
+  // Stencil mask on panel: only [20..60] × [0..60], with an inverted hole at [20..30] × [0..60].
+  let hole = s.spawn(
+    parent=panel,
+    visual=Solid,
+    pos=v(20, 0),
+    size=@math.Size(10, 60),
+  )
+  s.node(panel).set_mask(Some(@scene.Mask(hole, inverted=true)))
   let btn = @ui.Button::new(
     s,
     inp,
     visual=Solid,
-    pos=v(50, 50),
-    size=@math.Size(60, 30),
+    parent=panel,
+    pos=v(60, 30),
+    size=@math.Size(80, 30),
     press_scale=0.9,
     on_click=() => clicks.val += 1,
   )
-  // Press while unpaused, then release while paused (Input drops claim).
-  inp.dispatch(s, PointerDown(id=1, pos=v(50, 50)))
+  // Press on visible portion (x=45), drag into clipped-out portion (x=80): pops out of pressed.
+  inp.dispatch(s, PointerDown(id=1, pos=v(45, 30)))
   debug_inspect(btn.is_pressed(), content="true")
-  inp.dispatch(s, PointerUp(id=1, pos=v(50, 50)), paused=true)
-  // Polling or re-clicking must recover cleanly without firing a paused click.
+  inp.dispatch(s, PointerMove(id=1, pos=v(80, 30)))
+  debug_inspect(btn.is_pressed(), content="false")
+  // Release on clipped-out portion (x=80): must NOT fire on_click!
+  inp.dispatch(s, PointerUp(id=1, pos=v(80, 30)))
+  debug_inspect(clicks.val, content="0")
+  // Press on visible portion (x=45), drag into inverted stencil hole (x=25): pops out, no click!
+  inp.dispatch(s, PointerDown(id=1, pos=v(45, 30)))
+  inp.dispatch(s, PointerMove(id=1, pos=v(25, 30)))
+  debug_inspect(btn.is_pressed(), content="false")
+  inp.dispatch(s, PointerUp(id=1, pos=v(25, 30)))
+  debug_inspect(clicks.val, content="0")
+  // Press and release on visible portion (x=45): fires on_click!
+  inp.dispatch(s, PointerDown(id=1, pos=v(45, 30)))
+  inp.dispatch(s, PointerUp(id=1, pos=v(45, 30)))
+  debug_inspect(clicks.val, content="1")
+  // focus_lost delivers PointerCancel and resets cleanly without clicking.
+  inp.dispatch(s, PointerDown(id=2, pos=v(45, 30)))
+  inp.focus_lost(s)
   debug_inspect(
     (btn.is_pressed(), s.node(btn.node()).scale(), clicks.val),
-    content="(false, { x: 1, y: 1 }, 0)",
+    content="(false, { x: 1, y: 1 }, 1)",
   )
-  // Subsequent click with a different pointer id works normally.
-  inp.dispatch(s, PointerDown(id=2, pos=v(50, 50)))
-  inp.dispatch(s, PointerUp(id=2, pos=v(50, 50)))
-  debug_inspect(clicks.val, content="1")
   // External scale on an unpressed button is preserved when disabling.
   s.node(btn.node()).set_scale(v(2, 2))
   btn.set_enabled(false)
   debug_inspect(s.node(btn.node()).scale(), content="{ x: 2, y: 2 }")
   // Explicit cancel resets an active press without clicking.
   btn.set_enabled(true)
-  inp.dispatch(s, PointerDown(id=3, pos=v(50, 50)))
+  inp.dispatch(s, PointerDown(id=3, pos=v(45, 30)))
   btn.cancel()
   debug_inspect(
     (btn.is_pressed(), s.node(btn.node()).scale(), clicks.val),

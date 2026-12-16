@@ -1,7 +1,6 @@
 ///|
 priv struct ButtonState {
   scene : @scene.Scene
-  input : @input.Input
   node : @scene.NodeId
   normal : @scene.Visual
   pressed_visual : @scene.Visual?
@@ -15,17 +14,6 @@ priv struct ButtonState {
   mut pressed : Bool
   mut active_pointer : Int32?
   mut rest_scale : @math.Vec2
-}
-
-///|
-/// Clear a stale press if its pointer was released/cancelled while we could
-/// not receive the event (e.g. released while paused or after `Input::reset`).
-fn ButtonState::sync_claim(self : ButtonState) -> Unit {
-  if self.active_pointer is Some(pid) && self.input.pointer(pid) is None {
-    self.active_pointer = None
-    self.pressed = false
-    self.apply_appearance()
-  }
 }
 
 ///|
@@ -58,28 +46,19 @@ fn ButtonState::apply_appearance(self : ButtonState) -> Unit {
 }
 
 ///|
-/// Check whether world point `pos` lies inside the button's un-pressed bounds.
+/// Check whether world point `pos` hits the button's un-pressed bounds,
+/// honoring visibility as well as all ancestor clips and stencil masks.
 fn ButtonState::contains_world(self : ButtonState, pos : @math.Vec2) -> Bool {
-  guard self.scene.to_local(self.node, pos) is Some(local_pt) else {
-    return false
-  }
   let n = self.scene.node(self.node)
-  let size = n.size()
-  if size.width <= 0.0 || size.height <= 0.0 {
-    return false
+  let cur_scale = n.scale()
+  if self.pressed {
+    n.set_scale(self.rest_scale)
   }
-  let pt = if self.pressed && self.press_scale > 0.0 && self.press_scale != 1.0 {
-    let anchor = n.anchor()
-    let ax = anchor.x * size.width
-    let ay = anchor.y * size.height
-    @math.Vec2(
-      ax + (local_pt.x - ax) * self.press_scale,
-      ay + (local_pt.y - ay) * self.press_scale,
-    )
-  } else {
-    local_pt
+  let hit = self.scene.nodes_at(pos).contains(self.node)
+  if self.pressed {
+    n.set_scale(cur_scale)
   }
-  @math.Rect(0, 0, size.width, size.height).contains(pt)
+  hit
 }
 
 ///|
@@ -89,13 +68,10 @@ fn ButtonState::handle(
 ) -> @input.Outcome {
   match ev {
     PointerDown(id~, ..) => {
-      self.sync_claim()
       if !self.enabled {
         return Pass
       }
       if self.active_pointer == Some(id) {
-        // Same pointer pressed again after a lost release/pause drop:
-        // cancel the stale gesture cleanly before starting the new press.
         self.active_pointer = None
         self.pressed = false
         self.apply_appearance()
@@ -109,10 +85,7 @@ fn ButtonState::handle(
       Consume
     }
     PointerMove(id~, pos~) => {
-      guard self.active_pointer == Some(id) else {
-        self.sync_claim()
-        return Pass
-      }
+      guard self.active_pointer == Some(id) else { return Pass }
       if !self.enabled {
         self.active_pointer = None
         self.pressed = false
@@ -144,10 +117,7 @@ fn ButtonState::handle(
       self.apply_appearance()
       Consume
     }
-    _ => {
-      self.sync_claim()
-      Pass
-    }
+    _ => Pass
   }
 }
 
@@ -217,7 +187,6 @@ pub fn Button::new(
   }
   let state : ButtonState = {
     scene,
-    input,
     node,
     normal: visual,
     pressed_visual: pressed,
@@ -254,7 +223,6 @@ pub fn Button::is_enabled(self : Button) -> Bool {
 
 ///|
 pub fn Button::set_enabled(self : Button, enabled : Bool) -> Unit {
-  self.state.sync_claim()
   if self.state.enabled == enabled {
     return
   }
@@ -271,7 +239,6 @@ pub fn Button::set_enabled(self : Button, enabled : Bool) -> Unit {
 
 ///|
 pub fn Button::is_pressed(self : Button) -> Bool {
-  self.state.sync_claim()
   self.state.pressed
 }
 
