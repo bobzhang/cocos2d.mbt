@@ -58,14 +58,15 @@ pub fn WebAudio::load_sound(
   on_ready? : (@audio.Sound, @audio.SoundInfo) -> Unit,
   on_error? : (String) -> Unit,
 ) -> @audio.Sound {
-  let h = self.sounds.insert({ rate: 0, channels: 0, frames: 0, })
+  let sounds = self.sounds
+  let h = sounds.insert({ rate: 0, channels: 0, frames: 0, })
   js_audio_load_sound(
     self.state,
     h.index(),
     url,
     (rate, channels, frames) => {
       let info : @audio.SoundInfo = { rate, channels, frames, }
-      if self.sounds.replace(h, info) {
+      if sounds.replace(h, info) {
         if on_ready is Some(f) {
           f(h, info)
         }
@@ -113,15 +114,11 @@ pub fn WebAudio::play(
   let vol = @audio.clamp_volume(volume)
   let rate = @audio.clamp_pitch(pitch)
   let p = if pan.is_nan() { 0.0 } else { pan.clamp(min=-1.0, max=1.0) }
-  let vh = self.voices.insert({
-    sound,
-    volume: vol,
-    pitch: rate,
-    pan: p,
-    looping,
-  })
+  let voices = self.voices
+  let voice_handles = self.voice_handles
+  let vh = voices.insert({ sound, volume: vol, pitch: rate, pan: p, looping, })
   let vid = vh.index()
-  self.voice_handles[vid] = vh
+  voice_handles[vid] = vh
   let started = js_audio_play(
     self.state,
     sound.index(),
@@ -131,15 +128,15 @@ pub fn WebAudio::play(
     p,
     looping,
     id => {
-      if self.voice_handles.get(id) is Some(cur) && cur == vh {
-        let _ = self.voice_handles.remove(id)
-        let _ = self.voices.remove(vh)
+      if voice_handles.get(id) is Some(cur) && cur == vh {
+        let _ = voice_handles.remove(id)
+        let _ = voices.remove(vh)
       }
     },
   )
   if !started {
-    let _ = self.voice_handles.remove(vid)
-    let _ = self.voices.remove(vh)
+    let _ = voice_handles.remove(vid)
+    let _ = voices.remove(vh)
     return @arena.Handle::from_raw(-1)
   }
   vh

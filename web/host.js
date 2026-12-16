@@ -1312,35 +1312,23 @@ export async function runWasm(wasmUrl) {
     .split(";")[0]
     .trim()
     .toLowerCase();
-  let result;
+  let mod;
   if (
-    typeof WebAssembly.instantiateStreaming === "function" &&
+    typeof WebAssembly.compileStreaming === "function" &&
     mime === "application/wasm"
   ) {
     const fallbackRes = res.clone();
     try {
-      result = await WebAssembly.instantiateStreaming(
-        res,
-        host.imports,
-        COMPILE_OPTIONS,
-      );
+      mod = await WebAssembly.compileStreaming(res, COMPILE_OPTIONS);
     } catch (_) {
       const bytes = await fallbackRes.arrayBuffer();
-      result = await WebAssembly.instantiate(
-        bytes,
-        host.imports,
-        COMPILE_OPTIONS,
-      );
+      mod = await WebAssembly.compile(bytes, COMPILE_OPTIONS);
     }
   } else {
     const bytes = await res.arrayBuffer();
-    result = await WebAssembly.instantiate(
-      bytes,
-      host.imports,
-      COMPILE_OPTIONS,
-    );
+    mod = await WebAssembly.compile(bytes, COMPILE_OPTIONS);
   }
-  const { instance } = result;
+  const instance = await WebAssembly.instantiate(mod, host.imports);
   if (instance.exports.memory) {
     host.attachMemory(instance.exports.memory);
   }
