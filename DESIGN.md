@@ -654,23 +654,37 @@ pub trait Host  { viewport(Self) -> Size; dpr(Self) -> Double; read(Self, String
   `bufferSubData`; staging arrays are reused; texture/sampler/blend/stencil state is cached
   per draw; the canvas size never reports 0; empty or far-off clips can't leak pixels or
   overflow.
-- `wasm-gc` web target (Milestone 11, in progress): `extern "js"` inline glue is js-only;
-  on `wasm-gc`, `FixedArray`/`Bytes` are opaque to JS and closures aren't JS functions, so
-  `wasm-gc` routes through a host JS module, linear-memory vertex packing, and exported
-  trampolines.
+- **`wasm-gc` web target (Milestone 11, ✅)**: `extern "js"` inline glue is js-only;
+  on `wasm-gc`, `FixedArray`/`Bytes` are opaque to JS and closures aren't JS functions.
+  Implemented with full parity via `web/host.js` (`"cocos_host"` ES module + `runWasm`
+  `compileStreaming`/buffered fallback) and `web/*_wasmgc.mbt`:
+  - **Zero-copy strings**: `"use-js-builtin-string": true` compiles `String` directly to
+    WasmGC `(ref extern)` via `wasm:js-string` (Chrome 130+, Firefox 134+, Safari 18.2+).
+  - **Linear-memory binary transfer** (`web/mem_wasmgc.mbt`): executables import
+    `cocos_host.memory` before Wasm `start` (so top-level `let` initializers work), with
+    2×`f64` scratch `[0..16)` and an 8-byte-aligned staging buffer at `256..` grown in
+    64 KiB pages via WAT `memory.size`/`memory.grow`. Frame matrices, interleaved 20-byte
+    vertices, `u32` indices, RGBA8 textures, Float32 PCM audio, and 2-step font metrics
+    cross in bulk; `web/host.js` refreshes `TypedArray` views whenever `memory.buffer` detaches.
+  - **Opaque `externref` handles & callbacks** (`web/callbacks_wasmgc.mbt`): `Gl`, `JsImage`,
+    and `RawAudioState` cross as `#external` `externref` handles with `WeakRef` DOM/audio
+    listeners + `FinalizationRegistry` cleanup; closures live in monotonic `CbTable[T]` maps
+    dispatched through lazily registered closed `FuncRef` trampolines (zero per-demo exports).
+  - **`supported_targets = "js+wasm-gc+native"`**: `web/`, `app/`, and all 9 demos build for
+    all three targets; demo `index.html` pages load JS by default or WasmGC with `?wasm`.
 - Action-building style that type-checks unqualified: constructor wrappers pass the
   expected type down (`Forever(Eased(InOut(Sine), RotateBy(0.3, dur=2.0)) + ...)`), while
   method sugar (`.forever()`, `.ease()`) needs a receiver whose type is already known.
 
 ### As built (milestones 6, 7, 8, 9, 10: `native/` + `app/`, macOS)
 
-- **One API, two platforms.** `app/` picks the backend per target with `#cfg`-gated imports
+- **One API, three targets.** `app/` picks the backend per target with `#cfg`-gated imports
   and target-gated files: `@app.open(title~, width~, height~)`, `@app.open_audio()`,
   `@app.assets(gpu)`, `@app.run_game` (with optional `policy?`), `@app.fetch_text`,
   `@app.log`, `@app.Gpu`, `@app.Audio`, `@app.Sound`, `@app.Voice`. All **nine** demos build
-  unchanged for both (`supported_targets = "js+native"`): *Star Catcher*, *Tile World*,
-  *Particle Lab*, *Fireworks*, *Playground*, *Gem Swap*, *Reef*, *Scenes & Runtime*, and
-  *Widgets*.
+  unchanged for all three (`supported_targets = "js+wasm-gc+native"`): *Star Catcher*,
+  *Tile World*, *Particle Lab*, *Fireworks*, *Playground*, *Gem Swap*, *Reef*,
+  *Scenes & Runtime*, and *Widgets*.
 - **`native/` graphics (`native/stub.m`, `native/gpu.mbt`, `native/app.mbt`)**: sokol
   (vendored in `native/sokol/`, zlib license, commit `554816957a`) on **Metal**, driven by
   `stub.m` — Objective-C because `sokol_app.h` must be on Apple platforms (the `.m`
@@ -747,7 +761,7 @@ cocos2d.mbt/
   audio/      Sound/Voice handles, Pcm, WAV parser/encoder, procedural synth
   asset/      Assets, Scope, Load[T], AssetLoader trait, compound atlas/font/tilemap loaders
   ui/         Button, ProgressBar (linear & radial)
-  web/        WebGL2 + WebAudio + Canvas font + DOM input + run_game (js; wasm-gc in progress)
+  web/        WebGL2 + WebAudio + Canvas font + DOM input + run_game (js + wasm-gc via host.js)
   native/     sokol (Metal) + CoreAudio + CoreText + ImageIO + run_game (native / macOS)
   app/        Target-gated facade: @app.open, @app.open_audio, @app.assets, @app.run_game
   examples/   common/ + 9 demos (star_catcher, tile_world, particle_lab, fireworks,
@@ -814,8 +828,12 @@ cocos2d.mbt/
     `examples/tile_world` migrated to `tiles.png` + scoped loading.
     **Current test suite**: 224 passing on `js`, 219 on `native`, 219 on `wasm-gc` (the 5
     extra `js` tests are `web/` white-box tests).
-11. 🚧 **`wasm-gc` web backend** (in progress / next): run all 9 browser demos on
-    `--target wasm-gc` via a `?wasm` loader mode alongside the default `js` build.
+11. ✅ **`wasm-gc` web backend** (`web/host.js`, `web/*_wasmgc.mbt`, `app/`, `examples/*`):
+    imported `cocos_host.memory` linear-memory binary transfer, `wasm:js-string` strings,
+    opaque `externref` handles with `WeakRef`/`FinalizationRegistry` cleanup, and `FuncRef`
+    trampolines; all 9 demos run on `--target wasm-gc` via `?wasm` alongside default `js`.
+    **Final test suite**: 224 passing on `js`, 232 on `wasm-gc`, 219 on `native` (extra tests
+    are `web/` white-box tests for `js` packing/audio and `wasm-gc` memory/callback tables).
 
 ## 12. Open questions
 
@@ -829,6 +847,8 @@ cocos2d.mbt/
   current targets; `stb_truetype` remains for Linux/Windows native.
 - **`Store[K, V]`**: lives in `arena/` as a compact generational sparse set (no separate
   ECS package needed).
+- **`wasm-gc` web backend**: completed in Milestone 11 (`web/host.js`, linear-memory binary
+  packing, `wasm:js-string`, `externref` handles, `FuncRef` trampolines).
 
 ### Remaining
 - **Linux & Windows native backends**: split `native/` stubs from Objective-C/Metal/CoreText/
@@ -838,4 +858,3 @@ cocos2d.mbt/
   `docs/notes/content.md`) so sound buffers share the same scope lifecycle as textures.
 - **Explicit `ScriptCtx`**: consider passing a context parameter instead of ambient script
   tracking if scripts ever interleave with `core/async` I/O across multiple Directors.
-- **`wasm-gc` web backend**: Milestone 11 (host JS bridge + linear memory vertex packing).

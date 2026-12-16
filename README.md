@@ -2,7 +2,7 @@
 
 An idiomatic 2D game engine written in [MoonBit](https://www.moonbitlang.com/), inspired by cocos2d-x's vocabulary (`Director`, `Scene`, `Node`, `Sprite`, `Action`) and rebuilt around value semantics, generational handles, and deterministic headless testing.
 
-One codebase compiles to **Web (WebGL2 + WebAudio)** and **macOS desktop (sokol + Metal + CoreAudio)**.
+One codebase compiles to **Web (JS & WasmGC via WebGL2 + WebAudio)** and **macOS desktop (sokol + Metal + CoreAudio)**.
 
 ## Core Principles
 
@@ -32,9 +32,9 @@ All core packages are target-independent and tested on `js`, `native`, and `wasm
 | `audio` | all | Generational `Sound`/`Voice` handles, `Pcm`, RIFF/WAVE parser & encoder (PCM 8/16/24/32 + IEEE float 32/64 + extensible), deterministic procedural synthesizer |
 | `asset` | all | Scoped `Assets` manager (`Scope`, `Load[T]`, `AssetLoader` trait), deduplication, compound atlas/font/tilemap loaders, `Director` `wait` integration |
 | `ui` | all | `Button` (normal/pressed/disabled states, clip/mask-aware hit-testing) and `ProgressBar` (4 linear + 2 radial fill modes) |
-| `web` | `js` *(+ `wasm-gc` in progress)* | WebGL2 renderer (with stencil masks & context-loss recovery), WebAudio backend, Canvas system-font atlas, DOM input, `run_game` |
+| `web` | `js`, `wasm-gc` | WebGL2 renderer (with stencil masks & context-loss recovery), WebAudio backend, Canvas system-font atlas, DOM input, `run_game` (`wasm-gc` via `web/host.js` + linear memory) |
 | `native` | `native` (macOS) | sokol (`sokol_app` + `sokol_gfx` on Metal), CoreAudio `AudioQueue` + `ExtAudioFile`, CoreText system fonts, ImageIO, `run_game` |
-| `app` | `js`, `native` | Target-gated facade: `@app.open`, `@app.open_audio`, `@app.assets`, `@app.run_game`, `@app.fetch_text`, `@app.log` |
+| `app` | `js`, `wasm-gc`, `native` | Target-gated facade: `@app.open`, `@app.open_audio`, `@app.assets`, `@app.run_game`, `@app.fetch_text`, `@app.log` |
 
 ## Build, Test, and Run
 
@@ -44,11 +44,12 @@ Requires [MoonBit](https://www.moonbitlang.com/) (`moon` toolchain).
 
 ```sh
 moon check --target js
+moon check --target wasm-gc
 moon check --target native
 
 moon test --target js
-moon test --target native
 moon test --target wasm-gc
+moon test --target native
 ```
 
 ### Run on Web (Browser)
@@ -62,7 +63,7 @@ python3 -m http.server 8000
 
 Open `http://localhost:8000/examples/index.html` to launch any of the 9 demos.
 
-For the **WasmGC** web backend (when built with `moon build --target wasm-gc`), append `?wasm` to any demo URL (e.g., `/examples/star_catcher/index.html?wasm`) or click the **WasmGC** link on its card in `examples/index.html`.
+For the **WasmGC** web backend (requires Chrome 130+, Firefox 134+, or Safari 18.2+ with `wasm:js-string`), build with `moon build --target wasm-gc`, serve the repository root, and append `?wasm` to any demo URL (e.g., `/examples/star_catcher/index.html?wasm`) or click the **WasmGC** pill on its card in `examples/index.html`.
 
 ### Run on Desktop (macOS)
 
