@@ -736,3 +736,40 @@ test "edge cases: NaN/negative fixed step, multiple queued ops, push->pop interr
   assert_true(d.scene.is_alive(n2))
   assert_true(log.contains("s3:exit"))
 }
+
+///|
+priv struct VisibleProbe {
+  seen : Ref[@math.Rect?]
+}
+
+///|
+impl @scene.Draw for VisibleProbe with fn draw(self, ctx) {
+  self.seen.val = ctx.visible()
+}
+
+///|
+test "Director::draw_commands passes camera visible_rect for culling (and None during Slide)" {
+  let cam = @render.Camera2D(
+    @math.Size(200, 100),
+    center=@math.Vec2(300, 150),
+    zoom=2.0,
+  )
+  let d : @director.Director[Unit] = @director.Director::new(cam)
+  let seen1 : Ref[@math.Rect?] = Ref(None)
+  let _ = d.scene.spawn(visual=Custom(VisibleProbe::{ seen: seen1, }))
+  ignore(d.render())
+  debug_inspect(
+    seen1.val,
+    content="Some({ origin: { x: 250, y: 125 }, size: { width: 100, height: 50 } })",
+  )
+
+  let s2 = @scene.Scene::new()
+  let seen2 : Ref[@math.Rect?] = Ref(None)
+  let _ = s2.spawn(visual=Custom(VisibleProbe::{ seen: seen2, }))
+  d.replace_scene(s2, transition=Slide(Left, 1.0))
+  ignore(d.tick(0.25))
+  seen1.val = None
+  seen2.val = None
+  ignore(d.draw_commands())
+  debug_inspect((seen1.val, seen2.val), content="(None, None)")
+}

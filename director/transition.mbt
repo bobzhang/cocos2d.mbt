@@ -153,6 +153,7 @@ fn compose_transition(
   kind : Transition,
   t : Double,
   area : @math.Rect,
+  visible : @math.Rect,
   outgoing : @scene.Scene,
   incoming : @scene.Scene,
 ) -> Array[@render.DrawCmd] {
@@ -160,7 +161,7 @@ fn compose_transition(
   match kind {
     Fade(color, _) =>
       if t < 0.5 {
-        let out = outgoing.draw_commands()
+        let out = outgoing.draw_commands(visible~)
         let alpha = (t * 2.0).clamp(min=0.0, max=1.0)
         if alpha > 0.0 {
           let overlay = color.with_alpha(color.a * alpha)
@@ -177,7 +178,7 @@ fn compose_transition(
         }
         out
       } else {
-        let out = incoming.draw_commands()
+        let out = incoming.draw_commands(visible~)
         let alpha = ((1.0 - t) * 2.0).clamp(min=0.0, max=1.0)
         if alpha > 0.0 {
           let overlay = color.with_alpha(color.a * alpha)
@@ -195,8 +196,8 @@ fn compose_transition(
         out
       }
     CrossFade(_) => {
-      let out = modulate_cmds(outgoing.draw_commands(), 1.0 - t)
-      out.append(modulate_cmds(incoming.draw_commands(), t))
+      let out = modulate_cmds(outgoing.draw_commands(visible~), 1.0 - t)
+      out.append(modulate_cmds(incoming.draw_commands(visible~), t))
       out
     }
     Slide(dir, _) => {

@@ -646,11 +646,12 @@ pub fn[E] Director::draw_commands(self : Director[E]) -> Array[@render.DrawCmd] 
         tr.kind,
         t,
         self.transition_area(),
+        self.camera.visible_rect(),
         tr.outgoing.scene,
         self.scene,
       )
     }
-    None => self.scene.draw_commands()
+    None => self.scene.draw_commands(visible=self.camera.visible_rect())
   }
 }
 
