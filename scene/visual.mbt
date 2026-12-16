@@ -115,7 +115,31 @@ pub struct DrawContext {
   size : @math.Size
   /// The node's color with inherited opacity applied to alpha.
   color : @math.Color
+  priv visible : @math.Rect?
   priv out : Array[@render.DrawCmd]
+}
+
+///|
+/// The currently visible world-space rectangle (from the camera and any
+/// enclosing clip), or `None` when drawing without viewport bounds.
+pub fn DrawContext::visible(self : DrawContext) -> @math.Rect? {
+  self.visible
+}
+
+///|
+/// The currently visible rectangle mapped into node-local coordinates (the
+/// axis-aligned bounding box of `visible()` under `world.inverse()`), or
+/// `None` when drawing without viewport bounds or under a singular transform.
+pub fn DrawContext::visible_local(self : DrawContext) -> @math.Rect? {
+  match self.visible {
+    None => None
+    Some(r) =>
+      if r.size.width <= 0.0 || r.size.height <= 0.0 {
+        Some(@math.Rect(0, 0, 0, 0))
+      } else {
+        self.world.inverse().map(inv => inv.apply_rect(r))
+      }
+  }
 }
 
 ///|

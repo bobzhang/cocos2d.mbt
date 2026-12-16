@@ -40,6 +40,8 @@ pub struct DrawContext {
 }
 pub fn DrawContext::fill_rect(Self, @math.Rect, color? : @math.Color, material? : @render.Material) -> Unit
 pub fn DrawContext::push(Self, @render.DrawCmd) -> Unit
+pub fn DrawContext::visible(Self) -> @math.Rect?
+pub fn DrawContext::visible_local(Self) -> @math.Rect?
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Image {
@@ -105,7 +107,7 @@ pub fn Scene::child_named(Self, @arena.Handle[Node], String) -> @arena.Handle[No
 pub fn Scene::children(Self, @arena.Handle[Node]) -> Array[@arena.Handle[Node]]
 pub fn Scene::count(Self) -> Int32
 pub fn Scene::destroy(Self, @arena.Handle[Node]) -> Unit
-pub fn Scene::draw_commands(Self) -> Array[@render.DrawCmd]
+pub fn Scene::draw_commands(Self, visible? : @math.Rect) -> Array[@render.DrawCmd]
 pub fn Scene::draw_order(Self) -> Array[@arena.Handle[Node]]
 pub fn Scene::exit(Self) -> Unit
 pub fn Scene::find(Self, String, from? : @arena.Handle[Node]) -> @arena.Handle[Node]?

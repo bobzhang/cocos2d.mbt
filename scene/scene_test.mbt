@@ -370,3 +370,55 @@ test "custom visuals" {
     ),
   )
 }
+
+///|
+struct CaptureVisible {
+  world : Ref[@math.Rect?]
+  local_ : Ref[@math.Rect?]
+}
+
+///|
+impl @scene.Draw for CaptureVisible with fn draw(self, ctx) {
+  self.world.val = ctx.visible()
+  self.local_.val = ctx.visible_local()
+}
+
+///|
+test "DrawContext::visible exposes camera and clip bounds" {
+  let s = @scene.Scene::new()
+  let cap : CaptureVisible = { world: Ref(None), local_: Ref(None), }
+  let parent = s.spawn(pos=v(10, 20), size=@math.Size(50, 40))
+  let _ = s.spawn(parent~, visual=Custom(cap), pos=v(5, 5))
+  // Without visible rect: None.
+  let _ = s.draw_commands()
+  debug_inspect(
+    (cap.world.val, cap.local_.val),
+    content=(
+      #|(None, None)
+    ),
+  )
+  // Camera visible rect (0, 0, 100, 80) maps into node-local (-15, -25, 100, 80).
+  let cam = @render.Camera2D(@math.Size(100, 80))
+  let _ = s.render(cam)
+  debug_inspect(
+    (cap.world.val, cap.local_.val),
+    content=(
+      #|(
+      #|  Some({ origin: { x: 0, y: 0 }, size: { width: 100, height: 80 } }),
+      #|  Some({ origin: { x: -15, y: -25 }, size: { width: 100, height: 80 } }),
+      #|)
+    ),
+  )
+  // Enclosing clip intersects with the camera visible rect.
+  s.node(parent).set_clip(true)
+  let _ = s.render(cam)
+  debug_inspect(
+    (cap.world.val, cap.local_.val),
+    content=(
+      #|(
+      #|  Some({ origin: { x: 10, y: 20 }, size: { width: 50, height: 40 } }),
+      #|  Some({ origin: { x: -5, y: -5 }, size: { width: 50, height: 40 } }),
+      #|)
+    ),
+  )
+}

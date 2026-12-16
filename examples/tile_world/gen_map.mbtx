@@ -216,6 +216,14 @@ fn main {
     }
   }
 
+  let water_tile : Json = {
+    "id": WATER,
+    "properties": [{ "name": "solid", "type": "bool", "value": true }],
+    "animation": [
+      { "tileid": WATER, "duration": 600 },
+      { "tileid": 8, "duration": 600 },
+    ],
+  }
   let map : Json = {
     "type": "map",
     "version": "1.10",
@@ -237,15 +245,16 @@ fn main {
         "image": "tiles.png",
         // Tiles are 16 px with a 1-px border repeating their edge pixels
         // (margin 1, spacing 2), so filtering never picks up a neighbour.
-        "imagewidth": 144,
+        // Tile 8 is the second frame of the animated water ripples.
+        "imagewidth": 162,
         "imageheight": 18,
         "tilewidth": 16,
         "tileheight": 16,
-        "columns": 8,
-        "tilecount": 8,
+        "columns": 9,
+        "tilecount": 9,
         "margin": 1,
         "spacing": 2,
-        "tiles": [solid(WATER), solid(TREE), solid(ROCK)],
+        "tiles": [water_tile, solid(TREE), solid(ROCK)],
       },
     ],
     "layers": [

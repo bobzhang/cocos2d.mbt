@@ -12,13 +12,49 @@ const FLIP_D : UInt32 = 0x20000000
 const GID_MASK : UInt32 = 0x0FFFFFFF
 
 ///|
+/// Which axis is staggered on a staggered isometric map.
+#derive(Debug, Eq)
+pub(all) enum StaggerAxis {
+  X
+  Y
+}
+
+///|
+/// Whether odd or even rows/columns are shifted on a staggered map.
+#derive(Debug, Eq)
+pub(all) enum StaggerIndex {
+  Odd
+  Even
+}
+
+///|
+/// Map grid geometry (Tiled's `orientation`, plus stagger parameters).
+#derive(Debug, Eq)
+pub(all) enum Orientation {
+  Orthogonal
+  Isometric
+  Staggered(axis~ : StaggerAxis, index~ : StaggerIndex)
+}
+
+///|
+/// One frame of a Tiled tile animation.
+#derive(Debug, Eq)
+pub(all) struct TileFrame {
+  /// Local tile id within the same tileset.
+  tile_id : Int32
+  /// Frame duration in seconds.
+  duration : Double
+}
+
+///|
 /// An image of tiles (Tiled "tileset" with a single image).
 #derive(Debug)
 pub(all) struct Tileset {
   /// The global id of this tileset's first tile.
   first_gid : Int32
   name : String
-  /// The tileset image file.
+  /// The tileset image file (normalized relative to the map for external `.tsj`
+  /// tilesets parsed through `parse_tiled`).
   image : String
   image_size : @math.Size
   tile_size : @math.Size
@@ -26,8 +62,10 @@ pub(all) struct Tileset {
   count : Int32
   margin : Int32
   spacing : Int32
-  /// Custom properties of individual tiles, by tile_id tile id.
+  /// Custom properties of individual tiles, by local tile id.
   tile_props : Map[Int32, Map[String, Json]]
+  /// Animations of individual tiles, by local tile id.
+  animations : Map[Int32, Array[TileFrame]]
 }
 
 ///|
@@ -44,8 +82,8 @@ pub struct TileLayer {
 
 ///|
 /// Something placed on an object layer: a spawn point, a trigger area, …
-/// `x`, `y` are Tiled pixels (origin top-left, y down); use
-/// `TileMap::object_pos` for world coordinates.
+/// `x`, `y` are Tiled coordinates; use `TileMap::object_pos` for world
+/// coordinates.
 #derive(Debug)
 pub(all) struct MapObject {
   id : Int32
@@ -69,24 +107,58 @@ pub(all) enum Layer {
 }
 
 ///|
-/// A Tiled map (orthogonal). World coordinates put the map's bottom-left
-/// corner at the origin, y up, one world unit per pixel.
+/// A Tiled map (orthogonal, isometric, or staggered). World coordinates put
+/// the map's bottom-left bounding corner at the origin, y up, one world unit
+/// per pixel.
 pub struct TileMap {
   /// Size in tiles.
   width : Int32
   height : Int32
   tile_size : @math.Size
+  orientation : Orientation
   layers : Array[Layer]
   tilesets : Array[Tileset]
   props : Map[String, Json]
 }
 
 ///|
-/// The map's size in world units.
+fn is_staggered(n : Int32, index : StaggerIndex) -> Bool {
+  match index {
+    Odd => (n & 1) != 0
+    Even => (n & 1) == 0
+  }
+}
+
+///|
+/// The map's bounding size in world units.
 pub fn TileMap::pixel_size(self : TileMap) -> @math.Size {
-  {
-    width: self.width.to_double() * self.tile_size.width,
-    height: self.height.to_double() * self.tile_size.height,
+  let w = self.width
+  let h = self.height
+  let tw = self.tile_size.width
+  let th = self.tile_size.height
+  if w <= 0 || h <= 0 {
+    return { width: 0.0, height: 0.0, }
+  }
+  match self.orientation {
+    Orthogonal => { width: w.to_double() * tw, height: h.to_double() * th, }
+    Isometric => {
+      let span = (w + h).to_double()
+      { width: span * tw / 2.0, height: span * th / 2.0, }
+    }
+    Staggered(axis=Y, index~) => {
+      let extra_x = if h > 1 || index is Even { tw / 2.0 } else { 0.0 }
+      {
+        width: w.to_double() * tw + extra_x,
+        height: (h + 1).to_double() * th / 2.0,
+      }
+    }
+    Staggered(axis=X, index~) => {
+      let extra_y = if w > 1 || index is Even { th / 2.0 } else { 0.0 }
+      {
+        width: (w + 1).to_double() * tw / 2.0,
+        height: h.to_double() * th + extra_y,
+      }
+    }
   }
 }
 
@@ -163,6 +235,38 @@ fn TileMap::tileset_index(self : TileMap, gid : Int32) -> (Int32, Int32)? {
 }
 
 ///|
+/// Resolve a local tile id at `time` (seconds) for animated tiles; static
+/// tiles return `tile_id` unchanged.
+pub fn Tileset::animated_tile(
+  self : Tileset,
+  tile_id : Int32,
+  time : Double,
+) -> Int32 {
+  guard self.animations.get(tile_id) is Some(frames) && !frames.is_empty() else {
+    return tile_id
+  }
+  let mut total = 0.0
+  for f in frames {
+    total += f.duration
+  }
+  if total <= 0.0 {
+    return frames[0].tile_id
+  }
+  let mut t = time % total
+  if t < 0.0 {
+    t += total
+  }
+  let mut acc = 0.0
+  for f in frames {
+    acc += f.duration
+    if t < acc {
+      return f.tile_id
+    }
+  }
+  frames[frames.length() - 1].tile_id
+}
+
+///|
 /// A custom property of the tile `gid` (set in Tiled's tileset editor).
 pub fn TileMap::tile_prop(self : TileMap, gid : Int32, name : String) -> Json? {
   guard self.tileset_of(gid) is Some((ts, tile_id)) else { return None }
@@ -182,40 +286,201 @@ pub fn TileMap::flag(
 }
 
 ///|
-/// The cell `(col, row)` containing a world point, if inside the map.
-pub fn TileMap::cell_at(self : TileMap, p : @math.Vec2) -> (Int32, Int32)? {
-  let col = (p.x / self.tile_size.width).to_int()
-  let from_bottom = (p.y / self.tile_size.height).to_int()
-  if p.x < 0.0 || p.y < 0.0 || col >= self.width || from_bottom >= self.height {
-    return None
+/// Bottom-left corner of cell `(col, row)`'s tile box in world coordinates.
+fn TileMap::cell_origin(self : TileMap, col : Int32, row : Int32) -> @math.Vec2 {
+  let tw = self.tile_size.width
+  let th = self.tile_size.height
+  match self.orientation {
+    Orthogonal =>
+      { x: col.to_double() * tw, y: (self.height - 1 - row).to_double() * th, }
+    Isometric =>
+      {
+        x: (col - row + self.height - 1).to_double() * (tw / 2.0),
+        y: (self.width + self.height - 2 - col - row).to_double() * (th / 2.0),
+      }
+    Staggered(axis=Y, index~) => {
+      let shift_x = if is_staggered(row, index) { tw / 2.0 } else { 0.0 }
+      {
+        x: col.to_double() * tw + shift_x,
+        y: (self.height - 1 - row).to_double() * (th / 2.0),
+      }
+    }
+    Staggered(axis=X, index~) => {
+      let extra_y = if self.width > 1 || index is Even { th / 2.0 } else { 0.0 }
+      let shift_y = if is_staggered(col, index) { th / 2.0 } else { 0.0 }
+      {
+        x: col.to_double() * (tw / 2.0),
+        y: (self.height - 1 - row).to_double() * th + extra_y - shift_y,
+      }
+    }
   }
-  Some((col, self.height - 1 - from_bottom))
 }
 
 ///|
-/// A cell's rectangle in world coordinates.
+/// A cell's bounding rectangle in world coordinates (width `tile_size.width`,
+/// height `tile_size.height`; for isometric and staggered maps this is the
+/// bounding box of the cell's diamond).
 pub fn TileMap::cell_rect(
   self : TileMap,
   col : Int32,
   row : Int32,
 ) -> @math.Rect {
-  @math.Rect(
-    col.to_double() * self.tile_size.width,
-    (self.height - 1 - row).to_double() * self.tile_size.height,
-    self.tile_size.width,
-    self.tile_size.height,
-  )
+  let origin = self.cell_origin(col, row)
+  @math.Rect(origin.x, origin.y, self.tile_size.width, self.tile_size.height)
+}
+
+///|
+/// Normalized Manhattan distance from `p` to the center of cell `(col, row)`'s
+/// diamond (`<= 1.0` means inside the diamond).
+fn TileMap::diamond_dist(
+  self : TileMap,
+  col : Int32,
+  row : Int32,
+  p : @math.Vec2,
+) -> Double {
+  let o = self.cell_origin(col, row)
+  let hw = self.tile_size.width / 2.0
+  let hh = self.tile_size.height / 2.0
+  let cx = o.x + hw
+  let cy = o.y + hh
+  (p.x - cx).abs() / hw + (p.y - cy).abs() / hh
+}
+
+///|
+/// The cell `(col, row)` containing a world point, if inside the map.
+/// Uses exact diamond hit-testing for isometric and staggered maps.
+pub fn TileMap::cell_at(self : TileMap, p : @math.Vec2) -> (Int32, Int32)? {
+  let w = self.width
+  let h = self.height
+  let tw = self.tile_size.width
+  let th = self.tile_size.height
+  if w <= 0 || h <= 0 {
+    return None
+  }
+  match self.orientation {
+    Orthogonal => {
+      if p.x < 0.0 || p.y < 0.0 {
+        return None
+      }
+      let col = (p.x / tw).floor().to_int()
+      let from_bottom = (p.y / th).floor().to_int()
+      if col < 0 || col >= w || from_bottom < 0 || from_bottom >= h {
+        return None
+      }
+      Some((col, h - 1 - from_bottom))
+    }
+    Isometric => {
+      // Top vertex of cell (0, 0) in world coordinates.
+      let top_x = h.to_double() * (tw / 2.0)
+      let top_y = (w + h).to_double() * (th / 2.0)
+      let dx = (p.x - top_x) / (tw / 2.0)
+      let dy = (top_y - p.y) / (th / 2.0)
+      let col = ((dy + dx) / 2.0).floor().to_int()
+      let row = ((dy - dx) / 2.0).floor().to_int()
+      if col < 0 || col >= w || row < 0 || row >= h {
+        return None
+      }
+      Some((col, row))
+    }
+    Staggered(axis=Y, index~) => {
+      // Check candidate rows whose diamond vertical span covers `p.y`.
+      let r_est = h - (2.0 * p.y / th).floor().to_int()
+      let mut best : (Int32, Int32)? = None
+      let mut best_d = 1.0 + 1.0e-9
+      for dr in -2..<=2 {
+        let row = r_est + dr
+        if row < 0 || row >= h {
+          continue
+        }
+        let shift_x = if is_staggered(row, index) { tw / 2.0 } else { 0.0 }
+        let c_est = ((p.x - shift_x) / tw).floor().to_int()
+        for dc in -1..<=1 {
+          let col = c_est + dc
+          if col < 0 || col >= w {
+            continue
+          }
+          let d = self.diamond_dist(col, row, p)
+          if d <= best_d {
+            best_d = d
+            best = Some((col, row))
+          }
+        }
+      }
+      best
+    }
+    Staggered(axis=X, index~) => {
+      // Check candidate columns whose diamond horizontal span covers `p.x`.
+      let c_est = (2.0 * p.x / tw).floor().to_int()
+      let extra_y = if w > 1 || index is Even { th / 2.0 } else { 0.0 }
+      let mut best : (Int32, Int32)? = None
+      let mut best_d = 1.0 + 1.0e-9
+      for dc in -2..<=2 {
+        let col = c_est + dc
+        if col < 0 || col >= w {
+          continue
+        }
+        let shift_y = if is_staggered(col, index) { th / 2.0 } else { 0.0 }
+        let fb = ((p.y - extra_y + shift_y) / th).floor().to_int()
+        let r_est = h - 1 - fb
+        for dr in -1..<=1 {
+          let row = r_est + dr
+          if row < 0 || row >= h {
+            continue
+          }
+          let d = self.diamond_dist(col, row, p)
+          if d <= best_d {
+            best_d = d
+            best = Some((col, row))
+          }
+        }
+      }
+      best
+    }
+  }
 }
 
 ///|
 /// An object's position in world coordinates: its bottom-left corner (or
-/// the point itself, for point objects). Tiled measures rectangles from
-/// their top-left corner but tile objects from their bottom-left.
+/// the point itself, for point objects). Tiled measures orthogonal rectangles
+/// from their top-left corner, orthogonal tile objects from their bottom-left,
+/// and isometric tile objects from their bottom-center.
 pub fn TileMap::object_pos(self : TileMap, o : MapObject) -> @math.Vec2 {
-  let h = self.pixel_size().height
-  match o.gid {
-    Some(_) => { x: o.x, y: h - o.y, }
-    None => { x: o.x, y: h - o.y - o.height, }
+  let size = self.pixel_size()
+  match self.orientation {
+    Isometric => {
+      let tw = self.tile_size.width
+      let th = self.tile_size.height
+      let top_x = self.height.to_double() * (tw / 2.0)
+      let top_y = size.height
+      let iso = (ox : Double, oy : Double) => {
+        @math.Vec2(
+          top_x + (ox - oy) * (tw / (2.0 * th)),
+          top_y - (ox + oy) * 0.5,
+        )
+      }
+      match o.gid {
+        // Tiled anchors isometric tile objects at their bottom-center.
+        Some(_) => {
+          let p = iso(o.x, o.y)
+          { x: p.x - o.width / 2.0, y: p.y, }
+        }
+        None =>
+          if o.point || (o.width == 0.0 && o.height == 0.0) {
+            iso(o.x, o.y)
+          } else {
+            // Bottom-left of the world bounding box of the isometric rectangle
+            // spanning (o.x..o.x+o.width, o.y..o.y+o.height).
+            let left = iso(o.x, o.y + o.height)
+            let bottom = iso(o.x + o.width, o.y + o.height)
+            { x: left.x, y: bottom.y, }
+          }
+      }
+    }
+    _ =>
+      match o.gid {
+        Some(_) => { x: o.x, y: size.height - o.y, }
+        None => { x: o.x, y: size.height - o.y - o.height, }
+      }
   }
 }
 

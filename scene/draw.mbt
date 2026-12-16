@@ -117,14 +117,19 @@ pub fn Image::quad(
 }
 
 ///|
-/// The frame as draw commands, in painter's order.
-pub fn Scene::draw_commands(self : Scene) -> Array[@render.DrawCmd] {
+/// The frame as draw commands, in painter's order. When `visible` is given
+/// (typically `camera.visible_rect()`), custom visuals receive it (intersected
+/// with any enclosing clip) through `DrawContext::visible()` for culling.
+pub fn Scene::draw_commands(
+  self : Scene,
+  visible? : @math.Rect,
+) -> Array[@render.DrawCmd] {
   let out : Array[@render.DrawCmd] = []
   for step in self.walk() {
     match step {
       EnterClip(r) => out.push(PushClip(r))
       LeaveClip => out.push(PopClip)
-      Visit(node=n, world~, parent~, alpha~, ..) => {
+      Visit(node=n, world~, parent~, alpha~, clip~, ..) => {
         let alpha = alpha * n.color.a
         if alpha <= 0.0 {
           continue
@@ -155,7 +160,19 @@ pub fn Scene::draw_commands(self : Scene) -> Array[@render.DrawCmd] {
                 s.quad(world, size, color.to_rgba8(premultiply=true)),
               ),
             )
-          Custom(d) => d.draw({ world, parent, size, color, out, })
+          Custom(d) => {
+            let vis = match (visible, clip) {
+              (Some(v), Some(c)) =>
+                match v.intersection(c) {
+                  Some(r) => Some(r)
+                  None => Some(@math.Rect(0, 0, 0, 0))
+                }
+              (Some(v), None) => Some(v)
+              (None, Some(c)) => Some(c)
+              (None, None) => None
+            }
+            d.draw({ world, parent, size, color, visible: vis, out, })
+          }
         }
       }
     }
@@ -170,7 +187,11 @@ pub fn Scene::render(
   camera : @render.Camera2D,
   clear~ : @math.Color = @math.black,
 ) -> @render.RenderPlan {
-  @render.batch(self.draw_commands(), clear~, view=camera.view())
+  @render.batch(
+    self.draw_commands(visible=camera.visible_rect()),
+    clear~,
+    view=camera.view(),
+  )
 }
 
 ///|

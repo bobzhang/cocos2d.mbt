@@ -11,7 +11,11 @@ import {
 }
 
 // Values
-pub fn parse_tiled(String) -> TileMap raise MapError
+pub fn external_tilesets(String) -> Array[String] raise MapError
+
+pub fn parse_tiled(String, tilesets? : Map[String, String]) -> TileMap raise MapError
+
+pub fn parse_tileset(String, first_gid? : Int32) -> Tileset raise MapError
 
 pub fn spawn_layers(@scene.Scene, TileMap, Array[@arena.Handle[@render.Texture]], parent? : @arena.Handle[@scene.Node], filter? : @render.Filter) -> Map[String, @arena.Handle[@scene.Node]]
 
@@ -41,6 +45,31 @@ pub(all) struct MapObject {
   props : Map[String, @json.Json]
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) enum Orientation {
+  Orthogonal
+  Isometric
+  Staggered(axis~ : StaggerAxis, index~ : StaggerIndex)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StaggerAxis {
+  X
+  Y
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StaggerIndex {
+  Odd
+  Even
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TileFrame {
+  tile_id : Int32
+  duration : Double
+}
+
 pub struct TileLayer {
   name : String
   width : Int32
@@ -56,12 +85,14 @@ pub struct TileLayerView {
   // private fields
 }
 pub fn TileLayerView::new(TileMap, TileLayer, Array[@arena.Handle[@render.Texture]], filter? : @render.Filter) -> Self
+pub fn TileLayerView::time(Self) -> Double
 pub impl @scene.Draw for TileLayerView
 
 pub struct TileMap {
   width : Int32
   height : Int32
   tile_size : @math.Size
+  orientation : Orientation
   layers : Array[Layer]
   tilesets : Array[Tileset]
   props : Map[String, @json.Json]
@@ -88,7 +119,9 @@ pub(all) struct Tileset {
   margin : Int32
   spacing : Int32
   tile_props : Map[Int32, Map[String, @json.Json]]
+  animations : Map[Int32, Array[TileFrame]]
 }
+pub fn Tileset::animated_tile(Self, Int32, Double) -> Int32
 
 // Type aliases
 
