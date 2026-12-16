@@ -153,8 +153,9 @@ test "flip flags permute texture corners" {
 ///|
 test "unsupported maps are rejected with a clear message" {
   let cases = [
-    "{\"width\":1,\"height\":1,\"orientation\":\"isometric\"}", "{\"width\":1,\"height\":1,\"layers\":[{\"type\":\"tilelayer\",\"name\":\"z\",\"encoding\":\"base64\",\"data\":\"AAAA\"}]}",
-    "{\"width\":1,\"height\":1,\"tilesets\":[{\"firstgid\":1,\"source\":\"t.tsx\"}]}",
+    "{\"width\":1,\"height\":1,\"orientation\":\"hexagonal\"}", "{\"width\":1,\"height\":1,\"tilewidth\":10,\"tileheight\":10,\"layers\":[{\"type\":\"tilelayer\",\"name\":\"z\",\"width\":1,\"height\":1,\"encoding\":\"base64\",\"compression\":\"zstd\",\"data\":\"AAAA\"}]}",
+    "{\"width\":1,\"height\":1,\"tilewidth\":10,\"tileheight\":10,\"tilesets\":[{\"firstgid\":1,\"source\":\"t.tsx\"}]}",
+    "{\"width\":1,\"height\":1,\"tilewidth\":10,\"tileheight\":10,\"tilesets\":[{\"firstgid\":1,\"source\":\"missing.tsj\"}]}",
   ]
   for c in cases {
     try @tilemap.parse_tiled(c) catch {
@@ -203,4 +204,273 @@ test "tile objects are measured from their bottom-left; bad maps are rejected" {
   } noraise {
     _ => fail("expected an error")
   }
+}
+
+///|
+test "base64 layers with none, zlib, and gzip match CSV" {
+  let make_map = (compression : String, data : String) => {
+    "{\"width\":4,\"height\":3,\"tilewidth\":10,\"tileheight\":10," +
+    "\"tilesets\":[{\"firstgid\":1,\"name\":\"tiles\",\"image\":\"tiles.png\"," +
+    "\"imagewidth\":20,\"imageheight\":20,\"tilewidth\":10,\"tileheight\":10,\"columns\":2,\"tilecount\":4}]," +
+    "\"layers\":[{\"type\":\"tilelayer\",\"name\":\"ground\",\"width\":4,\"height\":3," +
+    "\"encoding\":\"base64\",\"compression\":\"" +
+    compression +
+    "\",\"data\":\"" +
+    data +
+    "\"}]}"
+  }
+  let m_csv = @tilemap.parse_tiled(src)
+  let m_raw = @tilemap.parse_tiled(
+    make_map(
+      "", "AQAAAAEAAAABAAAAAQAAAAIAAAAAAAAAAAAAAAIAAIACAAAAAgAAAAIAAAACAAAA",
+    ),
+  )
+  let m_zlib = @tilemap.parse_tiled(
+    make_map("zlib", "eJxjZGBgYETCTAwIAGQ3MEHFYBgAChAAkQ=="),
+  )
+  let m_gzip = @tilemap.parse_tiled(
+    make_map("gzip", "H4sIAAAAAAAA/2NkYGBgRMJMDAgAZDcwQcVgGACC5RUUMAAAAA=="),
+  )
+  let cam = @render.Camera2D(@math.Size(40, 30))
+  let render_of = (m : @tilemap.TileMap) => {
+    let s = @scene.Scene::new()
+    let _ = @tilemap.spawn_layers(s, m, [@arena.Handle::from_raw(0)])
+    s.render(cam)
+  }
+  let plan_csv = render_of(m_csv)
+  assert_eq(render_of(m_raw), plan_csv)
+  assert_eq(render_of(m_zlib), plan_csv)
+  assert_eq(render_of(m_gzip), plan_csv)
+  // Flip bit on (3, 1) was preserved through base64 + compression.
+  assert_eq(m_zlib.tile_layer("ground").unwrap().gid(3, 1), 2)
+}
+
+///|
+test "external .tsj tilesets resolve relative images and properties" {
+  let map_json =
+    #|{"width":2,"height":1,"tilewidth":16,"tileheight":16,
+    #| "tilesets":[{"firstgid":1,"source":"sub/terrain.tsj"}],
+    #| "layers":[{"type":"tilelayer","name":"g","width":2,"height":1,"data":[1,2]}]}
+  let tsj_json =
+    #|{"name":"terrain","image":"../img/terrain.png","imagewidth":32,"imageheight":16,
+    #| "tilewidth":16,"tileheight":16,"columns":2,"tilecount":2,
+    #| "tiles":[{"id":1,"properties":[{"name":"solid","type":"bool","value":true}]}]}
+  debug_inspect(
+    @tilemap.external_tilesets(map_json),
+    content=(
+      #|["sub/terrain.tsj"]
+    ),
+  )
+  let standalone = @tilemap.parse_tileset(tsj_json, first_gid=5)
+  assert_eq(standalone.first_gid, 5)
+  assert_eq(standalone.image, "../img/terrain.png")
+  let m = @tilemap.parse_tiled(map_json, tilesets={
+    "sub/terrain.tsj": tsj_json,
+  })
+  assert_eq(m.tilesets.length(), 1)
+  // `../img/terrain.png` resolved relative to `sub/terrain.tsj` becomes `img/terrain.png`.
+  assert_eq(m.tilesets[0].image, "img/terrain.png")
+  let g = m.tile_layer("g").unwrap()
+  assert_eq(m.flag(g, 0, 0, "solid"), false)
+  assert_eq(m.flag(g, 1, 0, "solid"), true)
+}
+
+///|
+test "animated tiles advance via Scene::update and wrap cleanly" {
+  let anim_src =
+    #|{"width":2,"height":1,"tilewidth":10,"tileheight":10,
+    #| "tilesets":[{"firstgid":1,"name":"water","image":"w.png",
+    #|   "imagewidth":30,"imageheight":10,"tilewidth":10,"tileheight":10,
+    #|   "columns":3,"tilecount":3,
+    #|   "tiles":[{"id":0,"animation":[{"tileid":0,"duration":250},{"tileid":2,"duration":250}]}]}],
+    #| "layers":[{"type":"tilelayer","name":"g","width":2,"height":1,"data":[1,2]}]}
+  let m = @tilemap.parse_tiled(anim_src)
+  let s = @scene.Scene::new()
+  let _ = @tilemap.spawn_layers(s, m, [@arena.Handle::from_raw(0)])
+  let first_u0 = () => {
+    for c in s.draw_commands() {
+      if c is Quad(_, q) {
+        return (q[0].u * 30.0).round()
+      }
+    }
+    -1.0
+  }
+  assert_eq(first_u0(), 0.0) // frame 0: tileid 0 -> x = 0
+  s.update(0.1)
+  assert_eq(first_u0(), 0.0) // still frame 0 at t=0.1s
+  s.update(0.2)
+  assert_eq(first_u0(), 20.0) // frame 1: tileid 2 -> x = 20 at t=0.3s
+  s.update(0.25)
+  assert_eq(first_u0(), 0.0) // wrapped back to frame 0 at t=0.55s
+}
+
+///|
+test "viewport culling draws only visible tiles and honors tall overhangs" {
+  // 10×10 map of 10-px tiles, all filled with gid 1.
+  let cells = Array::make(100, "1").join(",")
+  let map_json = "{\"width\":10,\"height\":10,\"tilewidth\":10,\"tileheight\":10," +
+    "\"tilesets\":[{\"firstgid\":1,\"name\":\"t\",\"image\":\"t.png\"," +
+    "\"imagewidth\":10,\"imageheight\":20,\"tilewidth\":10,\"tileheight\":20,\"columns\":1,\"tilecount\":1}]," +
+    "\"layers\":[{\"type\":\"tilelayer\",\"name\":\"g\",\"width\":10,\"height\":10,\"data\":[" +
+    cells +
+    "]}]}"
+  let m = @tilemap.parse_tiled(map_json)
+  let s = @scene.Scene::new()
+  let world = s.spawn()
+  let _ = @tilemap.spawn_layers(
+    s,
+    m,
+    [@arena.Handle::from_raw(0)],
+    parent=world,
+  )
+  // Without visible rect: all 100 tiles (200 tris).
+  assert_eq(s.draw_commands().length(), 100)
+  // Camera showing [20, 50] × [30, 50] (3 cols × 2 rows, plus 1 row below whose
+  // 20-px tall tiles stick up 10 px into y=30..40 => 3 × 3 = 9 tiles = 18 tris).
+  let cam = @render.Camera2D(@math.Size(30, 20), center=@math.Vec2(35, 40))
+  inspect(
+    s.render(cam).summary(),
+    content=(
+      #|verts=36 indices=54
+      #|draw tex=#0 Normal Nearest tris=18
+    ),
+  )
+  // Scrolling the world node completely off-screen culls every tile.
+  s.node(world).set_pos(@math.Vec2(500, 500))
+  inspect(
+    s.render(cam).summary(),
+    content=(
+      #|verts=0 indices=0
+    ),
+  )
+}
+
+///|
+test "isometric map geometry, cell_at round-trip, golden frame, and culling" {
+  // 3×2 rectangular isometric map (tile 20×10): pixel_size = (50, 25).
+  let iso_src =
+    #|{"width":3,"height":2,"tilewidth":20,"tileheight":10,"orientation":"isometric",
+    #| "tilesets":[{"firstgid":1,"name":"iso","image":"iso.png",
+    #|   "imagewidth":20,"imageheight":10,"tilewidth":20,"tileheight":10,"columns":1,"tilecount":1}],
+    #| "layers":[
+    #|   {"type":"tilelayer","name":"ground","width":3,"height":2,
+    #|    "data":[1, 1, 1,
+    #|            1, 0, 1]},
+    #|   {"type":"objectgroup","name":"objs","objects":[
+    #|     {"id":1,"name":"center00","x":5,"y":5,"width":0,"height":0,"point":true}]}]}
+  let m = @tilemap.parse_tiled(iso_src)
+  debug_inspect(
+    (m.orientation, m.pixel_size()),
+    content=(
+      #|(Isometric, { width: 50, height: 25 })
+    ),
+  )
+  // Every cell's center round-trips through cell_at.
+  for row in 0..<2 {
+    for col in 0..<3 {
+      let c = m.cell_rect(col, row).center()
+      assert_eq(m.cell_at(c), Some((col, row)))
+    }
+  }
+  // Outside the diamond (corner of the bounding box) is None.
+  assert_eq(m.cell_at(@math.Vec2(1, 1)), None)
+  assert_eq(m.cell_at(@math.Vec2(49, 24)), None)
+  // Object at Tiled (th/2, th/2) maps to center of cell (0, 0).
+  let o = m.objects("objs")[0]
+  assert_eq(m.object_pos(o), m.cell_rect(0, 0).center())
+  // Golden frame of the isometric map (5 non-empty tiles).
+  let s = @scene.Scene::new()
+  let _ = @tilemap.spawn_layers(s, m, [@arena.Handle::from_raw(0)])
+  let full_cam = @render.Camera2D(@math.Size(50, 25))
+  inspect(
+    s.render(full_cam).to_ascii(cols=10, rows=5),
+    content=(
+      #|..AAAA....
+      #|AAAAAAAA..
+      #|AAAAAAAAAA
+      #|....AAAAAA
+      #|....AAAA..
+    ),
+  )
+  // Viewport culling on isometric map: top-left sub-viewport sees fewer tiles.
+  let sub_cam = @render.Camera2D(@math.Size(20, 10), center=@math.Vec2(20, 20))
+  inspect(
+    s.render(sub_cam).summary(),
+    content=(
+      #|verts=12 indices=18
+      #|draw tex=#0 Normal Nearest tris=6
+    ),
+  )
+}
+
+///|
+test "staggered maps (Y-odd, Y-even, X-odd) geometry, cell_at, and golden frame" {
+  let stag_y =
+    #|{"width":2,"height":3,"tilewidth":20,"tileheight":10,
+    #| "orientation":"staggered","staggeraxis":"y","staggerindex":"odd",
+    #| "tilesets":[{"firstgid":1,"name":"s","image":"s.png",
+    #|   "imagewidth":20,"imageheight":10,"tilewidth":20,"tileheight":10,"columns":1,"tilecount":1}],
+    #| "layers":[{"type":"tilelayer","name":"g","width":2,"height":3,"data":[1,1, 1,1, 1,1]}]}
+  let my = @tilemap.parse_tiled(stag_y)
+  debug_inspect(
+    (my.orientation, my.pixel_size()),
+    content=(
+      #|(Staggered(axis=Y, index=Odd), { width: 50, height: 20 })
+    ),
+  )
+  for row in 0..<3 {
+    for col in 0..<2 {
+      let c = my.cell_rect(col, row).center()
+      assert_eq(my.cell_at(c), Some((col, row)))
+    }
+  }
+  assert_eq(my.cell_at(@math.Vec2(1, 1)), None)
+  let s = @scene.Scene::new()
+  let _ = @tilemap.spawn_layers(s, my, [@arena.Handle::from_raw(0)])
+  inspect(
+    s.render(@render.Camera2D(@math.Size(50, 20))).to_ascii(cols=10, rows=4),
+    content=(
+      #|AAAAAAAA..
+      #|AAAAAAAAAA
+      #|AAAAAAAAAA
+      #|AAAAAAAA..
+    ),
+  )
+  // Staggered X-odd: 3×2 map, pixel_size = (40, 25).
+  let stag_x =
+    #|{"width":3,"height":2,"tilewidth":20,"tileheight":10,
+    #| "orientation":"staggered","staggeraxis":"x","staggerindex":"odd",
+    #| "tilesets":[{"firstgid":1,"name":"s","image":"s.png",
+    #|   "imagewidth":20,"imageheight":10,"tilewidth":20,"tileheight":10,"columns":1,"tilecount":1}],
+    #| "layers":[{"type":"tilelayer","name":"g","width":3,"height":2,"data":[1,1,1, 1,1,1]}]}
+  let mx = @tilemap.parse_tiled(stag_x)
+  debug_inspect(
+    (mx.orientation, mx.pixel_size()),
+    content=(
+      #|(Staggered(axis=X, index=Odd), { width: 40, height: 25 })
+    ),
+  )
+  for row in 0..<2 {
+    for col in 0..<3 {
+      let c = mx.cell_rect(col, row).center()
+      assert_eq(mx.cell_at(c), Some((col, row)))
+    }
+  }
+  // Verify painter's order on X-odd: non-staggered cols (0, 2) precede staggered col (1) in row 0.
+  let sx = @scene.Scene::new()
+  let _ = @tilemap.spawn_layers(sx, mx, [@arena.Handle::from_raw(0)])
+  let xs = sx
+    .draw_commands()
+    .filter_map(c => {
+      match c {
+        Quad(_, q) => Some(q[0].x)
+        _ => None
+      }
+    })
+  debug_inspect(
+    xs,
+    content=(
+      #|[0, 20, 10, 0, 20, 10]
+    ),
+  )
 }

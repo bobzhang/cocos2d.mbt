@@ -57,17 +57,83 @@ fn props_of(o : Map[String, Json]) -> Map[String, Json] {
 }
 
 ///|
-fn tileset_of_json(o : Map[String, Json]) -> Tileset raise MapError {
-  if o.contains("source") && !o.contains("image") {
-    raise BadMap(
-      "external tilesets (\"source\": …) aren't supported; embed the tileset in the map",
-    )
+/// Join a relative path `rel` against the directory of `base_file` (used so
+/// an external `.tsj` tileset in a subdirectory resolves its image relative
+/// to the `.tsj` file rather than the `.tmj` map).
+fn resolve_relative(base_file : String, rel : String) -> String {
+  if rel.is_empty() ||
+    rel.has_prefix("/") ||
+    rel.has_prefix("http://") ||
+    rel.has_prefix("https://") ||
+    rel.has_prefix("data:") {
+    return rel
   }
+  let norm_base = base_file.replace_all(old="\\", new="/")
+  let norm_rel = rel.replace_all(old="\\", new="/")
+  let parts : Array[String] = []
+  let base_parts = norm_base.split("/").collect()
+  // Drop the filename from base_file to keep only its directory segments.
+  for i in 0..<(base_parts.length() - 1) {
+    let seg = base_parts[i].to_owned()
+    if !seg.is_empty() && seg != "." {
+      parts.push(seg)
+    }
+  }
+  for raw in norm_rel.split("/") {
+    let seg = raw.to_owned()
+    if seg.is_empty() || seg == "." {
+      continue
+    }
+    if seg == ".." {
+      if !parts.is_empty() && parts[parts.length() - 1] != ".." {
+        let _ = parts.pop()
+      } else {
+        parts.push("..")
+      }
+    } else {
+      parts.push(seg)
+    }
+  }
+  parts.join("/")
+}
+
+///|
+fn tileset_of_object(
+  o : Map[String, Json],
+  first_gid : Int32,
+  source_path? : String,
+) -> Tileset raise MapError {
   let tile_props : Map[Int32, Map[String, Json]] = Map([])
+  let animations : Map[Int32, Array[TileFrame]] = Map([])
+  let count = int_of(o, "tilecount", default=0)
   if o.get("tiles") is Some(Array(tiles)) {
     for t in tiles {
-      if t is Object(to) && to.get("id") is Some(Number(id, ..)) {
-        tile_props[id.to_int()] = props_of(to)
+      if t is Object(to) && to.get("id") is Some(Number(id_num, ..)) {
+        let id = id_num.to_int()
+        let props = props_of(to)
+        if !props.is_empty() {
+          tile_props[id] = props
+        }
+        if to.get("animation") is Some(Array(frames_json)) {
+          let frames : Array[TileFrame] = []
+          for fj in frames_json {
+            guard fj is Object(fo) else {
+              raise BadMap("tileset animation frame must be an object")
+            }
+            let tid = int_of(fo, "tileid")
+            let dur_ms = num_of(fo, "duration")
+            if tid < 0 || (count > 0 && tid >= count) {
+              raise BadMap("tileset animation frame has invalid tileid \{tid}")
+            }
+            if dur_ms <= 0.0 {
+              raise BadMap("tileset animation frame duration must be positive")
+            }
+            frames.push({ tile_id: tid, duration: dur_ms / 1000.0, })
+          }
+          if !frames.is_empty() {
+            animations[id] = frames
+          }
+        }
       }
     }
   }
@@ -79,10 +145,15 @@ fn tileset_of_json(o : Map[String, Json]) -> Tileset raise MapError {
       "tileset \"\{str_of(o, "name")}\": tile and image sizes must be positive",
     )
   }
+  let raw_image = str_of(o, "image")
+  let image = match source_path {
+    Some(src) => resolve_relative(src, raw_image)
+    None => raw_image
+  }
   {
-    first_gid: int_of(o, "firstgid"),
+    first_gid,
     name: str_of(o, "name"),
-    image: str_of(o, "image"),
+    image,
     image_size: {
       width: num_of(o, "imagewidth"),
       height: num_of(o, "imageheight"),
@@ -92,11 +163,113 @@ fn tileset_of_json(o : Map[String, Json]) -> Tileset raise MapError {
       height: num_of(o, "tileheight"),
     },
     columns: int_of(o, "columns", default=1),
-    count: int_of(o, "tilecount", default=0),
+    count,
     margin: int_of(o, "margin", default=0),
     spacing: int_of(o, "spacing", default=0),
     tile_props,
+    animations,
   }
+}
+
+///|
+/// Parse a standalone external Tiled JSON tileset file (`.tsj`).
+pub fn parse_tileset(
+  src : String,
+  first_gid~ : Int32 = 1,
+) -> Tileset raise MapError {
+  let json = @json.parse(src) catch {
+    err => raise BadMap("tileset is not valid JSON (\{err})")
+  }
+  guard json is Object(root) else {
+    raise BadMap("tileset: expected a JSON object")
+  }
+  tileset_of_object(root, first_gid)
+}
+
+///|
+/// List the `"source"` paths of all external tilesets referenced by a Tiled
+/// JSON map (`.tmj`), in map order. Use this to pre-fetch `.tsj` files before
+/// calling `parse_tiled(src, tilesets=...)`.
+pub fn external_tilesets(src : String) -> Array[String] raise MapError {
+  let json = @json.parse(src) catch {
+    err => raise BadMap("not valid JSON (\{err})")
+  }
+  guard json is Object(root) else { raise BadMap("expected an object") }
+  let out : Array[String] = []
+  if root.get("tilesets") is Some(Array(list)) {
+    for t in list {
+      if t is Object(to) &&
+        to.get("source") is Some(String(path)) &&
+        !to.contains("image") {
+        out.push(path)
+      }
+    }
+  }
+  out
+}
+
+///|
+fn tileset_of_json(
+  o : Map[String, Json],
+  externals : Map[String, String]?,
+) -> Tileset raise MapError {
+  let first_gid = int_of(o, "firstgid")
+  if o.get("source") is Some(String(source)) && !o.contains("image") {
+    if source.has_suffix(".tsx") {
+      raise BadMap(
+        "external XML tileset \"\{source}\" isn't supported; export as JSON (.tsj)",
+      )
+    }
+    guard externals is Some(map) && map.get(source) is Some(tsj_src) else {
+      raise BadMap(
+        "external tileset \"\{source}\" wasn't provided to parse_tiled",
+      )
+    }
+    let json = @json.parse(tsj_src) catch {
+      err =>
+        raise BadMap(
+          "external tileset \"\{source}\" is not valid JSON (\{err})",
+        )
+    }
+    guard json is Object(tsj_root) else {
+      raise BadMap("external tileset \"\{source}\": expected a JSON object")
+    }
+    return tileset_of_object(tsj_root, first_gid, source_path=source)
+  }
+  tileset_of_object(o, first_gid)
+}
+
+///|
+fn decode_base64_layer(
+  name : String,
+  b64 : String,
+  compression : String,
+  expected_cells : Int32,
+) -> Array[UInt32] raise MapError {
+  let raw = decode_base64(b64)
+  let expected_bytes = expected_cells * 4
+  let bytes = match compression {
+    "" | "none" => raw
+    "zlib" => inflate_zlib(raw, max_output=expected_bytes)
+    "gzip" => inflate_gzip(raw, max_output=expected_bytes)
+    other =>
+      raise BadMap(
+        "layer \"\{name}\": \{other} compression isn't supported (use none, zlib, or gzip)",
+      )
+  }
+  if bytes.length() != expected_bytes {
+    raise BadMap(
+      "layer \"\{name}\": decoded \{bytes.length()} bytes, expected \{expected_bytes}",
+    )
+  }
+  Array::makei(expected_cells, i => {
+    let j = i * 4
+    let b0 = bytes[j].to_int().reinterpret_as_uint()
+    let b1 = bytes[j + 1].to_int().reinterpret_as_uint()
+    let b2 = bytes[j + 2].to_int().reinterpret_as_uint()
+    let b3 = bytes[j + 3].to_int().reinterpret_as_uint()
+    b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+  })
 }
 
 ///|
@@ -104,30 +277,46 @@ fn layer_of_json(o : Map[String, Json]) -> Layer? raise MapError {
   let name = str_of(o, "name")
   match str_of(o, "type") {
     "tilelayer" => {
-      if o.get("encoding") is Some(String(enc)) && enc != "csv" {
-        raise BadMap(
-          "layer \"\{name}\": \{enc} tile data isn't supported; save the map with CSV layer format",
-        )
-      }
-      guard o.get("data") is Some(Array(cells)) else {
-        raise BadMap(
-          "layer \"\{name}\" has no data (infinite maps aren't supported)",
-        )
-      }
       let width = int_of(o, "width")
       let height = int_of(o, "height")
-      if width < 0 || height < 0 || cells.length() != width * height {
-        raise BadMap(
-          "layer \"\{name}\": \{cells.length()} cells for a \{width}x\{height} layer",
-        )
+      if width < 0 || height < 0 {
+        raise BadMap("layer \"\{name}\": negative size \{width}x\{height}")
       }
-      let data = cells.map(c => {
-        match c {
-          // Global ids use all 32 bits (flip flags on top), beyond Int's range.
-          Number(n, ..) => n.to_uint()
-          _ => 0
+      let encoding = str_of(o, "encoding")
+      let data : Array[UInt32] = match encoding {
+        "" | "csv" => {
+          guard o.get("data") is Some(Array(cells)) else {
+            raise BadMap(
+              "layer \"\{name}\" has no data (infinite maps aren't supported)",
+            )
+          }
+          if cells.length() != width * height {
+            raise BadMap(
+              "layer \"\{name}\": \{cells.length()} cells for a \{width}x\{height} layer",
+            )
+          }
+          cells.map(c => {
+            match c {
+              // Global ids use all 32 bits (flip flags on top), beyond Int's range.
+              Number(n, ..) => n.to_uint()
+              _ => 0
+            }
+          })
         }
-      })
+        "base64" => {
+          guard o.get("data") is Some(String(b64)) else {
+            raise BadMap(
+              "layer \"\{name}\": base64 layer has no string data (infinite maps aren't supported)",
+            )
+          }
+          let compression = str_of(o, "compression")
+          decode_base64_layer(name, b64, compression, width * height)
+        }
+        other =>
+          raise BadMap(
+            "layer \"\{name}\": \{other} tile encoding isn't supported",
+          )
+      }
       Some(
         Tiles({
           name,
@@ -172,26 +361,50 @@ fn layer_of_json(o : Map[String, Json]) -> Layer? raise MapError {
 }
 
 ///|
-/// Parse a map saved by Tiled as JSON (`.tmj`): orthogonal orientation,
-/// embedded single-image tilesets, CSV (plain array) tile data.
-pub fn parse_tiled(src : String) -> TileMap raise MapError {
+fn orientation_of_json(root : Map[String, Json]) -> Orientation raise MapError {
+  match str_of(root, "orientation") {
+    "" | "orthogonal" => Orthogonal
+    "isometric" => Isometric
+    "staggered" => {
+      let axis : StaggerAxis = match str_of(root, "staggeraxis") {
+        "" | "y" => Y
+        "x" => X
+        other => raise BadMap("unknown staggeraxis \"\{other}\"")
+      }
+      let index : StaggerIndex = match str_of(root, "staggerindex") {
+        "" | "odd" => Odd
+        "even" => Even
+        other => raise BadMap("unknown staggerindex \"\{other}\"")
+      }
+      Staggered(axis~, index~)
+    }
+    other => raise BadMap("\{other} maps aren't supported yet")
+  }
+}
+
+///|
+/// Parse a map saved by Tiled as JSON (`.tmj`): orthogonal, isometric, or
+/// staggered orientation; embedded or external `.tsj` single-image tilesets
+/// (pass external tileset contents in `tilesets`, keyed by their `"source"`
+/// path); CSV or Base64 (`none`, `zlib`, `gzip`) tile data; tile animations.
+pub fn parse_tiled(
+  src : String,
+  tilesets? : Map[String, String],
+) -> TileMap raise MapError {
   let json = @json.parse(src) catch {
     err => raise BadMap("not valid JSON (\{err})")
   }
   guard json is Object(root) else { raise BadMap("expected an object") }
-  if str_of(root, "orientation")
-    is ("isometric" | "staggered" | "hexagonal" as o) {
-    raise BadMap("\{o} maps aren't supported yet")
-  }
-  let tilesets = []
+  let orientation = orientation_of_json(root)
+  let parsed_tilesets = []
   if root.get("tilesets") is Some(Array(list)) {
     for t in list {
       if t is Object(to) {
-        tilesets.push(tileset_of_json(to))
+        parsed_tilesets.push(tileset_of_json(to, tilesets))
       }
     }
   }
-  tilesets.sort_by_key(t => t.first_gid)
+  parsed_tilesets.sort_by_key(t => t.first_gid)
   let layers = []
   if root.get("layers") is Some(Array(list)) {
     for l in list {
@@ -212,5 +425,13 @@ pub fn parse_tiled(src : String) -> TileMap raise MapError {
     tile_size.height <= 0.0 {
     raise BadMap("map size and tile size must be positive")
   }
-  { width, height, tile_size, layers, tilesets, props: props_of(root), }
+  {
+    width,
+    height,
+    tile_size,
+    orientation,
+    layers,
+    tilesets: parsed_tilesets,
+    props: props_of(root),
+  }
 }
