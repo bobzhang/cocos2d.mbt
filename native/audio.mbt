@@ -69,18 +69,31 @@ pub struct NativeAudio {
 }
 
 ///|
-/// Create a native audio engine. The hardware output queue opens lazily on the
-/// first `play` call, so creating/loading sounds in headless tests touches no
-/// audio hardware.
+/// Shared singleton instance backing `NativeAudio::new()`, matching the single
+/// C-side CoreAudio mixer so multiple calls never collide on sound/voice slots
+/// or reset master volume / pause state.
+let native_audio_singleton : Ref[NativeAudio?] = Ref(None)
+
+///|
+/// Return the shared native audio engine. The hardware output queue opens
+/// lazily on the first `play` call, so creating/loading sounds in headless
+/// code touches no audio hardware.
 pub fn NativeAudio::new() -> NativeAudio {
-  cc_audio_set_master_volume(1.0)
-  cc_audio_set_paused(0)
-  {
-    sounds: @arena.Arena::new(),
-    voices: @arena.Arena::new(),
-    active_voices: [],
-    master: 1.0,
-    paused: false,
+  match native_audio_singleton.val {
+    Some(inst) => inst
+    None => {
+      cc_audio_set_master_volume(1.0)
+      cc_audio_set_paused(0)
+      let inst : NativeAudio = {
+        sounds: @arena.Arena::new(),
+        voices: @arena.Arena::new(),
+        active_voices: [],
+        master: 1.0,
+        paused: false,
+      }
+      native_audio_singleton.val = Some(inst)
+      inst
+    }
   }
 }
 

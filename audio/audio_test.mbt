@@ -247,8 +247,17 @@ test "wav rejects malformed and unsupported inputs" {
   )
   inspect(err_of(b"XXXX0000WAVE"), content="invalid WAV: missing RIFF header")
   inspect(
-    err_of(b"RIFF0000XXXX"),
+    err_of(b"RIFF\x04\x00\x00\x00XXXX"),
     content="invalid WAV: missing WAVE signature",
+  )
+  // Declared RIFF size larger than available bytes or < 4 must be rejected.
+  inspect(
+    err_of(b"RIFF\xff\x00\x00\x00WAVE"),
+    content="invalid WAV: truncated RIFF container",
+  )
+  inspect(
+    err_of(b"RIFF\x02\x00\x00\x00WAVE"),
+    content="invalid WAV: RIFF container size too small",
   )
   inspect(
     err_of(build_wav([("fmt ", fmt_chunk(1, 1, 44100, 16))])),
@@ -284,6 +293,31 @@ test "wav rejects malformed and unsupported inputs" {
       ]),
     ),
     content="invalid WAV: data chunk size 2 is not a multiple of frame size 4",
+  )
+  // Crafted chunk size near INT32_MAX must not overflow `body + chunk_size` or abort.
+  let overflow_wav = Bytes::from_array([
+    b'R', b'I', b'F', b'F', b'\x10', b'\x00', b'\x00', b'\x00', b'W', b'A', b'V',
+    b'E', b'f', b'm', b't', b' ', b'\xf0', b'\xff', b'\xff', b'\x7f', b'\x00', b'\x00',
+    b'\x00', b'\x00',
+  ])
+  inspect(
+    err_of(overflow_wav),
+    content="invalid WAV: truncated chunk at offset 12",
+  )
+  // Trailing bytes past the declared RIFF container end must be ignored.
+  let valid_wav = @audio.encode_wav_pcm16({
+    samples: [Float::from_double(0.5)],
+    rate: 8000,
+    channels: 1,
+  })
+  let with_trailing = Array::from_iter(valid_wav.iter())
+  for b in [b'd', b'a', b't', b'a', b'\xff', b'\xff', b'\xff', b'\x7f'] {
+    with_trailing.push(b)
+  }
+  let parsed_trailing = @audio.parse_wav(Bytes::from_array(with_trailing))
+  debug_inspect(
+    parsed_trailing.info(),
+    content="{ rate: 8000, channels: 1, frames: 1 }",
   )
 }
 

@@ -12,6 +12,8 @@ extern "js" fn js_audio_create() -> AudioState =
   #|    masterVol: 1.0,
   #|    unlocked: false,
   #|    paused: false,
+  #|    transitioning: false,
+  #|    detachUnlock: null,
   #|    sounds: new Map(), // slot -> { pcm, buffer, pendingBytes, onReady, onError }
   #|    voices: new Map(), // id -> { src, gain, panner }
   #|  };
@@ -19,24 +21,78 @@ extern "js" fn js_audio_create() -> AudioState =
   #|    if (!state.ctx || !entry.pendingBytes) return;
   #|    const raw = entry.pendingBytes;
   #|    entry.pendingBytes = null;
-  #|    state.ctx.decodeAudioData(
-  #|      raw,
-  #|      (buf) => {
-  #|        if (state.sounds.get(slot) !== entry) return;
-  #|        entry.buffer = buf;
-  #|        if (entry.onReady) entry.onReady(buf.sampleRate | 0, buf.numberOfChannels | 0, buf.length | 0);
-  #|        entry.onReady = null;
-  #|        entry.onError = null;
-  #|      },
-  #|      (err) => {
-  #|        if (state.sounds.get(slot) !== entry) return;
-  #|        if (entry.onError) entry.onError(String(err || "decodeAudioData failed"));
-  #|        entry.onReady = null;
-  #|        entry.onError = null;
-  #|      }
-  #|    );
+  #|    let settled = false;
+  #|    const ok = (buf) => {
+  #|      if (settled) return;
+  #|      settled = true;
+  #|      if (state.sounds.get(slot) !== entry) return;
+  #|      entry.buffer = buf;
+  #|      if (entry.onReady) entry.onReady(buf.sampleRate | 0, buf.numberOfChannels | 0, buf.length | 0);
+  #|      entry.onReady = null;
+  #|      entry.onError = null;
+  #|    };
+  #|    const fail = (err) => {
+  #|      if (settled) return;
+  #|      settled = true;
+  #|      if (state.sounds.get(slot) !== entry) return;
+  #|      if (entry.onError) entry.onError(String(err || "decodeAudioData failed"));
+  #|      entry.onReady = null;
+  #|      entry.onError = null;
+  #|    };
+  #|    try {
+  #|      const p = state.ctx.decodeAudioData(raw, ok, fail);
+  #|      if (p && typeof p.then === "function") p.then(ok, fail);
+  #|    } catch (err) {
+  #|      fail(err);
+  #|    }
   #|  };
   #|  state.decodePending = decodePending;
+  #|  const syncPause = () => {
+  #|    const ctx = state.ctx;
+  #|    if (!ctx || state.transitioning) return;
+  #|    const wantSuspended = state.paused || !state.unlocked;
+  #|    if (wantSuspended && ctx.state === "running") {
+  #|      state.transitioning = true;
+  #|      try {
+  #|        const p = ctx.suspend();
+  #|        if (p && typeof p.then === "function") {
+  #|          p.then(
+  #|            () => {
+  #|              state.transitioning = false;
+  #|              if (!state.paused && state.unlocked) syncPause();
+  #|            },
+  #|            () => { state.transitioning = false; }
+  #|          );
+  #|        } else {
+  #|          state.transitioning = false;
+  #|        }
+  #|      } catch (_) {
+  #|        state.transitioning = false;
+  #|      }
+  #|    } else if (!wantSuspended && ctx.state === "suspended") {
+  #|      state.transitioning = true;
+  #|      try {
+  #|        const p = ctx.resume();
+  #|        if (p && typeof p.then === "function") {
+  #|          p.then(
+  #|            () => {
+  #|              state.transitioning = false;
+  #|              if (ctx.state === "running" && state.detachUnlock) state.detachUnlock();
+  #|              if (state.paused) syncPause();
+  #|            },
+  #|            () => { state.transitioning = false; }
+  #|          );
+  #|        } else {
+  #|          state.transitioning = false;
+  #|        }
+  #|      } catch (_) {
+  #|        state.transitioning = false;
+  #|      }
+  #|    } else if (!wantSuspended && ctx.state === "running" && state.detachUnlock) {
+  #|      state.detachUnlock();
+  #|    }
+  #|  };
+  #|  state.syncPause = syncPause;
   #|  const ensureCtx = () => {
   #|    if (state.ctx) return state.ctx;
   #|    const Ctor = (typeof window !== "undefined") && (window.AudioContext || window.webkitAudioContext);
@@ -58,23 +114,17 @@ extern "js" fn js_audio_create() -> AudioState =
   #|  };
   #|  state.ensureCtx = ensureCtx;
   #|  if (typeof window !== "undefined") {
-  #|    const events = ["pointerdown", "keydown", "touchstart", "mousedown"];
+  #|    const events = ["pointerdown", "pointerup", "touchstart", "touchend", "mousedown", "click", "keydown"];
   #|    const detach = () => {
   #|      for (const ev of events) window.removeEventListener(ev, unlock, true);
+  #|      state.detachUnlock = null;
   #|    };
+  #|    state.detachUnlock = detach;
   #|    const unlock = () => {
   #|      state.unlocked = true;
   #|      const ctx = ensureCtx();
   #|      if (!ctx) return;
-  #|      if (!state.paused && ctx.state === "suspended") {
-  #|        try {
-  #|          const p = ctx.resume();
-  #|          if (p && typeof p.then === "function") {
-  #|            p.then(() => { if (ctx.state === "running") detach(); }, () => {});
-  #|          }
-  #|        } catch (_) {}
-  #|      }
-  #|      if (ctx.state === "running") detach();
+  #|      syncPause();
   #|    };
   #|    for (const ev of events) window.addEventListener(ev, unlock, true);
   #|  }
@@ -163,7 +213,12 @@ extern "js" fn js_audio_play(
   #|    const { samples, rate, channels } = entry.pcm;
   #|    const frames = (samples.length / channels) | 0;
   #|    if (frames <= 0 || channels <= 0 || rate <= 0) return false;
-  #|    const buf = ctx.createBuffer(channels, frames, rate);
+  #|    let buf;
+  #|    try {
+  #|      buf = ctx.createBuffer(channels, frames, rate);
+  #|    } catch (_) {
+  #|      return false;
+  #|    }
   #|    if (channels === 1) {
   #|      buf.copyToChannel(samples, 0);
   #|    } else {
@@ -259,16 +314,12 @@ extern "js" fn js_audio_set_master_volume(
 extern "js" fn js_audio_pause_all(state : AudioState) -> Unit =
   #|(state) => {
   #|  state.paused = true;
-  #|  if (state.ctx && state.ctx.state === "running") {
-  #|    try { state.ctx.suspend(); } catch (_) {}
-  #|  }
+  #|  state.syncPause();
   #|}
 
 ///|
 extern "js" fn js_audio_resume_all(state : AudioState) -> Unit =
   #|(state) => {
   #|  state.paused = false;
-  #|  if (state.ctx && state.unlocked && state.ctx.state === "suspended") {
-  #|    try { state.ctx.resume(); } catch (_) {}
-  #|  }
+  #|  state.syncPause();
   #|}

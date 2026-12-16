@@ -25,12 +25,13 @@
 #define AUDIO_MAX_VOICES 256
 #define AUDIO_MAX_DECODE_SAMPLES (32 * 1024 * 1024) // 128 MB of float32 samples
 
-typedef struct {
+typedef struct sound_buf_t {
   float *samples; // interleaved float32
   int32_t frames;
   int32_t channels;
   int32_t rate;
   int32_t refcount;
+  struct sound_buf_t *next_free;
 } sound_buf_t;
 
 typedef struct {
@@ -52,6 +53,7 @@ static struct {
   AudioQueueRef queue;
   AudioQueueBufferRef bufs[AUDIO_BUF_COUNT];
   sound_buf_t *sounds[AUDIO_MAX_SOUNDS];
+  sound_buf_t *free_list; // deferred frees so the AudioQueue callback never calls free()
   voice_t voices[AUDIO_MAX_VOICES];
   float master_volume;
   int paused;
@@ -61,6 +63,7 @@ static struct {
     .queue_started = 0,
     .queue_failed = 0,
     .queue = NULL,
+    .free_list = NULL,
     .master_volume = 1.0f,
     .paused = 0,
 };
@@ -70,14 +73,27 @@ static void sound_release_locked(sound_buf_t *b) {
     return;
   b->refcount--;
   if (b->refcount <= 0) {
-    free(b->samples);
-    free(b);
+    b->next_free = aud.free_list;
+    aud.free_list = b;
+  }
+}
+
+static void drain_free_list_unlocked(void) {
+  pthread_mutex_lock(&aud.mu);
+  sound_buf_t *list = aud.free_list;
+  aud.free_list = NULL;
+  pthread_mutex_unlock(&aud.mu);
+  while (list) {
+    sound_buf_t *next = list->next_free;
+    free(list->samples);
+    free(list);
+    list = next;
   }
 }
 
 static void mix_frames_locked(float *out, int32_t frames) {
   memset(out, 0, (size_t)frames * AUDIO_OUT_CHANNELS * sizeof(float));
-  if (aud.paused || aud.master_volume <= 0.0f)
+  if (aud.paused)
     return;
   const float master = aud.master_volume;
   const double half_pi = M_PI * 0.5;
@@ -94,9 +110,26 @@ static void mix_frames_locked(float *out, int32_t frames) {
       continue;
     }
     const float gain = vc->volume * master;
+    const int32_t nframes = b->frames;
+    // When muted (master_volume == 0 or voice volume == 0), still advance and
+    // expire voices on time so unmuting never blasts accumulated queued sounds.
+    if (gain <= 0.0f) {
+      vc->pos += vc->step * (double)frames;
+      if (vc->pos >= (double)nframes) {
+        if (vc->looping) {
+          vc->pos = fmod(vc->pos, (double)nframes);
+          if (vc->pos < 0.0)
+            vc->pos += (double)nframes;
+        } else {
+          vc->active = 0;
+          sound_release_locked(b);
+          vc->buf = NULL;
+        }
+      }
+      continue;
+    }
     const float pan = vc->pan;
     const int32_t ch = b->channels;
-    const int32_t nframes = b->frames;
     const float *src = b->samples;
 
     // Equal-power panning matching WebAudio StereoPannerNode.
@@ -314,10 +347,12 @@ MOONBIT_FFI_EXPORT int32_t cc_audio_create_sound(int32_t slot, float *samples,
   b->channels = out_ch;
   b->rate = rate;
   b->refcount = 1;
+  b->next_free = NULL;
 
   pthread_mutex_lock(&aud.mu);
   store_sound_locked(slot, b);
   pthread_mutex_unlock(&aud.mu);
+  drain_free_list_unlocked();
   return 1;
 }
 
@@ -453,10 +488,12 @@ MOONBIT_FFI_EXPORT int32_t cc_audio_load_file(int32_t slot,
   b->channels = out_ch;
   b->rate = rate;
   b->refcount = 1;
+  b->next_free = NULL;
 
   pthread_mutex_lock(&aud.mu);
   store_sound_locked(slot, b);
   pthread_mutex_unlock(&aud.mu);
+  drain_free_list_unlocked();
 
   out_info[0] = rate;
   out_info[1] = out_ch;
@@ -473,6 +510,7 @@ MOONBIT_FFI_EXPORT void cc_audio_destroy_sound(int32_t slot) {
     aud.sounds[slot] = NULL;
   }
   pthread_mutex_unlock(&aud.mu);
+  drain_free_list_unlocked();
 }
 
 MOONBIT_FFI_EXPORT int32_t cc_audio_play(int32_t sound_slot, int32_t voice_slot,
@@ -482,6 +520,20 @@ MOONBIT_FFI_EXPORT int32_t cc_audio_play(int32_t sound_slot, int32_t voice_slot,
   if (sound_slot < 0 || sound_slot >= AUDIO_MAX_SOUNDS || voice_slot < 0 ||
       voice_slot >= AUDIO_MAX_VOICES)
     return 0;
+  if (!isfinite(volume) || volume < 0.0)
+    volume = 0.0;
+  if (!isfinite(pitch) || pitch <= 0.0)
+    pitch = 1.0;
+  else if (pitch < 0.0625)
+    pitch = 0.0625;
+  else if (pitch > 16.0)
+    pitch = 16.0;
+  if (!isfinite(pan))
+    pan = 0.0;
+  else if (pan < -1.0)
+    pan = -1.0;
+  else if (pan > 1.0)
+    pan = 1.0;
   pthread_mutex_lock(&aud.mu);
   sound_buf_t *b = aud.sounds[sound_slot];
   if (!b || b->frames <= 0) {
@@ -489,6 +541,11 @@ MOONBIT_FFI_EXPORT int32_t cc_audio_play(int32_t sound_slot, int32_t voice_slot,
     return 0;
   }
   ensure_queue_locked();
+  if (aud.queue_failed || !aud.queue_started) {
+    pthread_mutex_unlock(&aud.mu);
+    drain_free_list_unlocked();
+    return 0;
+  }
   voice_t *vc = &aud.voices[voice_slot];
   if (vc->active && vc->buf) {
     sound_release_locked(vc->buf);
@@ -499,12 +556,13 @@ MOONBIT_FFI_EXPORT int32_t cc_audio_play(int32_t sound_slot, int32_t voice_slot,
   vc->buf = b;
   vc->pos = 0.0;
   vc->step = ((double)b->rate / (double)AUDIO_OUT_RATE) * pitch;
-  if (vc->step <= 0.0)
+  if (!isfinite(vc->step) || vc->step <= 0.0)
     vc->step = 1.0;
   vc->volume = (float)volume;
   vc->pan = (float)pan;
   vc->looping = looping ? 1 : 0;
   pthread_mutex_unlock(&aud.mu);
+  drain_free_list_unlocked();
   return 1;
 }
 
@@ -530,12 +588,15 @@ MOONBIT_FFI_EXPORT void cc_audio_stop(int32_t voice_slot, int32_t voice_gen) {
     vc->buf = NULL;
   }
   pthread_mutex_unlock(&aud.mu);
+  drain_free_list_unlocked();
 }
 
 MOONBIT_FFI_EXPORT void cc_audio_set_volume(int32_t voice_slot,
                                             int32_t voice_gen, double volume) {
   if (voice_slot < 0 || voice_slot >= AUDIO_MAX_VOICES)
     return;
+  if (!isfinite(volume) || volume < 0.0)
+    volume = 0.0;
   pthread_mutex_lock(&aud.mu);
   voice_t *vc = &aud.voices[voice_slot];
   if (vc->active && vc->gen == voice_gen) {
@@ -554,9 +615,12 @@ MOONBIT_FFI_EXPORT void cc_audio_stop_all(void) {
     }
   }
   pthread_mutex_unlock(&aud.mu);
+  drain_free_list_unlocked();
 }
 
 MOONBIT_FFI_EXPORT void cc_audio_set_master_volume(double volume) {
+  if (!isfinite(volume) || volume < 0.0)
+    volume = 0.0;
   pthread_mutex_lock(&aud.mu);
   aud.master_volume = (float)volume;
   pthread_mutex_unlock(&aud.mu);

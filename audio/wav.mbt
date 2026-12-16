@@ -83,6 +83,18 @@ pub fn parse_wav(data : Bytes) -> Pcm raise AudioError {
   if !tag_eq(data, 0, b'R', b'I', b'F', b'F') {
     raise InvalidWav("missing RIFF header")
   }
+  let riff_size_u = u32_le(data, 4)
+  if riff_size_u < 4U {
+    raise InvalidWav("RIFF container size too small")
+  }
+  if riff_size_u > 0x7fffffffU {
+    raise InvalidWav("RIFF container size exceeds 2 GiB")
+  }
+  let riff_size = riff_size_u.reinterpret_as_int()
+  if riff_size > len - 8 {
+    raise InvalidWav("truncated RIFF container")
+  }
+  let riff_end = 8 + riff_size
   if !tag_eq(data, 8, b'W', b'A', b'V', b'E') {
     raise InvalidWav("missing WAVE signature")
   }
@@ -95,14 +107,14 @@ pub fn parse_wav(data : Bytes) -> Pcm raise AudioError {
   let mut data_off : Int32 = -1
   let mut data_len : Int32 = 0
   let mut pos : Int32 = 12
-  while pos + 8 <= len {
+  while pos + 8 <= riff_end {
     let chunk_size_u = u32_le(data, pos + 4)
     if chunk_size_u > 0x7fffffffU {
       raise InvalidWav("chunk size exceeds 2 GiB")
     }
     let chunk_size = chunk_size_u.reinterpret_as_int()
     let body = pos + 8
-    if body + chunk_size > len {
+    if chunk_size > riff_end - body {
       raise InvalidWav("truncated chunk at offset \{pos}")
     }
     if tag_eq(data, pos, b'f', b'm', b't', b' ') {
@@ -137,12 +149,10 @@ pub fn parse_wav(data : Bytes) -> Pcm raise AudioError {
       data_off = body
       data_len = chunk_size
     }
-    // RIFF chunks are padded to an even byte boundary.
-    let step = chunk_size + (chunk_size & 1)
-    if step < 0 || body + step < pos {
-      raise InvalidWav("chunk offset overflow")
-    }
-    pos = body + step
+    // RIFF chunks are padded to an even byte boundary (avoid Int32 overflow).
+    let end = body + chunk_size
+    let pad = chunk_size & 1
+    pos = if pad > riff_end - end { riff_end } else { end + pad }
   }
   if !has_fmt {
     raise InvalidWav("missing fmt chunk")
