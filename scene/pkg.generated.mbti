@@ -28,6 +28,9 @@ pub fn[E] Actions::step(Self[E], Scene, Double) -> Array[(@arena.Handle[Node], E
 pub fn[E] Actions::stop(Self[E], ActionId) -> Unit
 pub fn[E] Actions::stop_node(Self[E], @arena.Handle[Node]) -> Unit
 
+#derive(Eq, Hash, @debug.Debug)
+pub struct BehaviorId(Int32)
+
 pub struct DrawContext {
   world : @math.Affine
   parent : @math.Affine
@@ -62,6 +65,7 @@ pub struct NodeRef {
   id : @arena.Handle[Node]
   // private fields
 }
+pub fn NodeRef::add_behavior(Self, &Behavior) -> BehaviorId
 pub fn NodeRef::alive(Self) -> Bool
 pub fn NodeRef::anchor(Self) -> @math.Vec2
 pub fn NodeRef::color(Self) -> @math.Color
@@ -95,12 +99,15 @@ pub impl @action.Target for NodeRef
 pub struct Scene {
   // private fields
 }
+pub fn Scene::add_behavior(Self, @arena.Handle[Node], &Behavior) -> BehaviorId
+pub fn Scene::behavior_count(Self) -> Int32
 pub fn Scene::child_named(Self, @arena.Handle[Node], String) -> @arena.Handle[Node]?
 pub fn Scene::children(Self, @arena.Handle[Node]) -> Array[@arena.Handle[Node]]
 pub fn Scene::count(Self) -> Int32
 pub fn Scene::destroy(Self, @arena.Handle[Node]) -> Unit
 pub fn Scene::draw_commands(Self) -> Array[@render.DrawCmd]
 pub fn Scene::draw_order(Self) -> Array[@arena.Handle[Node]]
+pub fn Scene::exit(Self) -> Unit
 pub fn Scene::find(Self, String, from? : @arena.Handle[Node]) -> @arena.Handle[Node]?
 pub fn Scene::is_alive(Self, @arena.Handle[Node]) -> Bool
 pub fn Scene::is_visible(Self, @arena.Handle[Node]) -> Bool
@@ -108,6 +115,8 @@ pub fn Scene::new() -> Self
 pub fn Scene::node(Self, @arena.Handle[Node]) -> NodeRef
 pub fn Scene::nodes_at(Self, @math.Vec2) -> Array[@arena.Handle[Node]]
 pub fn Scene::parent(Self, @arena.Handle[Node]) -> @arena.Handle[Node]?
+pub fn Scene::remove_behavior(Self, BehaviorId) -> Unit
+pub fn Scene::remove_behaviors(Self, @arena.Handle[Node]) -> Unit
 pub fn Scene::render(Self, @render.Camera2D, clear? : @math.Color) -> @render.RenderPlan
 pub fn Scene::reparent(Self, @arena.Handle[Node], @arena.Handle[Node]) -> Bool
 pub fn Scene::root(Self) -> @arena.Handle[Node]
@@ -135,6 +144,12 @@ pub(all) enum Visual {
 pub type NodeId = @arena.Handle[Node]
 
 // Traits
+pub(open) trait Behavior {
+  fn on_enter(Self, Scene, @arena.Handle[Node]) -> Unit = _
+  fn on_update(Self, Scene, @arena.Handle[Node], Double) -> Unit = _
+  fn on_exit(Self, Scene, @arena.Handle[Node]) -> Unit = _
+}
+
 pub(open) trait Draw {
   fn draw(Self, DrawContext) -> Unit
   fn update(Self, UpdateContext) -> Unit = _
