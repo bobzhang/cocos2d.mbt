@@ -1,4 +1,4 @@
-#cfg(target="js")
+#cfg(any(target="js", target="wasm-gc"))
 import {
   "dii/cocos2d/audio",
   "dii/cocos2d/math",
@@ -18,15 +18,15 @@ import {
   "dii/cocos2d/native",
 }
 
-// One API, two backends: the browser (js) and the desktop (native).
+// One API, two backends: the browser (js / wasm-gc) and the desktop (native).
 
 options(
   targets: {
-    "app_js.mbt": [ "js" ],
+    "app_js.mbt": [ "js", "wasm-gc" ],
     "app_native.mbt": [ "native" ],
-    "assets_js.mbt": [ "js" ],
+    "assets_js.mbt": [ "js", "wasm-gc" ],
     "assets_native.mbt": [ "native" ],
-    "audio_js.mbt": [ "js" ],
+    "audio_js.mbt": [ "js", "wasm-gc" ],
     "audio_native.mbt": [ "native" ],
   },
 )
