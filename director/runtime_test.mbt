@@ -235,8 +235,8 @@ test "replace_scene is deferred to end of tick, cancels owned scripts, runs on_e
       #|  "unowned:0",
       #|  "s1:update",
       #|  "owned:cleanup",
-      #|  "s2:on_enter_cb",
       #|  "s1:exit",
+      #|  "s2:on_enter_cb",
       #|  "unowned:1",
       #|  "s2:update",
       #|  "unowned:2",
@@ -603,4 +603,136 @@ test "Slide Up and global fixed systems across scene changes" {
       #|(3, 1, false)
     ),
   )
+}
+
+///|
+test "pausing or time_scale=0 during a transition still finishes and delivers while_paused input (B1)" {
+  let s1 = @scene.Scene::new()
+  let s2 = @scene.Scene::new()
+  let d : @director.Director[Unit] = @director.Director::new(
+    @render.Camera2D(@math.Size(100, 100)),
+    scene=s1,
+  )
+  let pause_keys = []
+  d.replace_scene(s2, transition=CrossFade(0.3), on_enter=() => {
+    let _ = d.input.on(
+      Early(0),
+      ev => {
+        if ev is KeyDown(Space, ..) {
+          pause_keys.push("space")
+          Consume
+        } else {
+          Pass
+        }
+      },
+      while_paused=true,
+    )
+  })
+  ignore(d.tick(0.05)) // starts CrossFade(0.3)
+  assert_true(d.in_transition())
+  d.set_paused(true)
+  d.post(KeyDown(Space, repeat=false))
+  ignore(d.tick(0.1)) // while_paused listener fires; transition advances on real dt (0.1/0.3)
+  assert_eq(pause_keys, ["space"])
+  assert_true(d.in_transition())
+  ignore(d.tick(0.1)) // 0.2/0.3
+  ignore(d.tick(0.1)) // 0.3/0.3 -> finishes even while paused!
+  assert_false(d.in_transition())
+
+  // Same for time_scale == 0 during a transition.
+  d.set_paused(false)
+  d.set_time_scale(0.0)
+  d.replace_scene(@scene.Scene::new(), transition=Fade(@math.black, 0.2))
+  ignore(d.tick(0.05))
+  assert_true(d.in_transition())
+  ignore(d.tick(0.1))
+  ignore(d.tick(0.1))
+  assert_false(d.in_transition())
+}
+
+///|
+test "unowned script play() wakes cleanly when its scene is replaced or popped (B2)" {
+  let d = director()
+  let n = d.scene.spawn(name="mover")
+  let done = Ref(false)
+  let sid = d.script(() => {
+    d.play(n, @action.MoveBy(v(50, 0), dur=0.5))
+    done.val = true
+  })
+  ignore(d.tick(0.1))
+  assert_false(done.val)
+  assert_true(d.is_running(sid))
+  d.replace_scene(@scene.Scene::new())
+  ignore(d.tick(0.1)) // commits replace
+  ignore(d.tick(0.1)) // unowned script wakes because old slot is gone
+  assert_true(done.val)
+  assert_false(d.is_running(sid))
+
+  // Also verify across push + pop!
+  let s_sub = @scene.Scene::new()
+  let n2 = s_sub.spawn(name="mover2")
+  let done2 = Ref(false)
+  let sid2 : Ref[@director.ScriptId?] = Ref(None)
+  d.push_scene(s_sub, on_enter=() => {
+    sid2.val = Some(
+      d.script(() => {
+        d.play(n2, @action.MoveBy(v(50, 0), dur=0.5))
+        done2.val = true
+      }),
+    )
+  })
+  ignore(d.tick(0.1)) // commits push
+  assert_false(done2.val)
+  d.pop_scene()
+  ignore(d.tick(0.1)) // commits pop
+  ignore(d.tick(0.1)) // unowned script wakes cleanly
+  assert_true(done2.val)
+  if sid2.val is Some(id) {
+    assert_false(d.is_running(id))
+  }
+}
+
+///|
+test "edge cases: NaN/negative fixed step, multiple queued ops, push->pop interrupting transition" {
+  let d = director()
+  d.set_fixed_step(@double.not_a_number, max_steps=-5)
+  debug_inspect(
+    (d.fixed_step(), d.max_fixed_steps(), d.fixed_alpha()),
+    content=(
+      #|(0, 1, 0)
+    ),
+  )
+  d.set_fixed_step(-0.1, max_steps=0)
+  debug_inspect(
+    (d.fixed_step(), d.max_fixed_steps()),
+    content=(
+      #|(0, 1)
+    ),
+  )
+
+  // Multiple ops queued in one tick: replace + push -> depth 2, both applied FIFO.
+  let s1 = @scene.Scene::new()
+  let s2 = @scene.Scene::new()
+  let n2 = s2.spawn(name="top")
+  d.replace_scene(s1)
+  d.push_scene(s2)
+  ignore(d.tick(0.05))
+  assert_eq(d.scene_depth(), 2)
+  assert_true(d.scene.is_alive(n2))
+
+  // Interrupt a push transition with pop_scene: covered scene stays intact, popped scene exits.
+  let log = []
+  let s3 = @scene.Scene::new()
+  let n3 = s3.spawn(name="s3")
+  let _ = s3.add_behavior(n3, TraceBehavior::{ name: "s3", log, })
+  d.push_scene(s3, transition=Slide(Up, 0.5))
+  ignore(d.tick(0.05)) // starts push transition, depth = 3
+  assert_eq(d.scene_depth(), 3)
+  assert_true(d.in_transition())
+  d.pop_scene() // interrupts push transition
+  ignore(d.tick(0.05))
+  assert_eq(d.scene_depth(), 2)
+  assert_false(d.in_transition())
+  assert_true(d.scene.is_alive(n2))
+  assert_true(log.contains("s3:exit"))
 }

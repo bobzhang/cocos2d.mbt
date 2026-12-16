@@ -38,6 +38,7 @@ pub fn Camera2D::Camera2D(@math.Size, center? : @math.Vec2, zoom? : Double, zoom
 pub fn Camera2D::screen_to_world(Self, @math.Vec2) -> @math.Vec2
 pub fn Camera2D::view(Self) -> @math.Affine
 pub fn Camera2D::visible_rect(Self) -> @math.Rect
+pub fn Camera2D::with_zoom(Self, Double) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DrawCmd {

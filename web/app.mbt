@@ -13,11 +13,13 @@ pub fn[E] run_game(
   gpu : WebGpu,
   director : @director.Director[E],
   design~ : @math.Size,
-  policy~ : @math.ResolutionPolicy = ShowAll,
+  policy? : @math.ResolutionPolicy,
   clear~ : @math.Color = @math.black,
   on_frame? : (Array[(@scene.NodeId, E)]) -> Unit,
 ) -> Unit {
-  director.set_resolution_policy(policy)
+  if policy is Some(p) {
+    director.set_resolution_policy(p)
+  }
   director.set_design_size(Some(design))
   let fit = () => {
     let viewport = gpu.viewport()

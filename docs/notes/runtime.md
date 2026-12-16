@@ -21,13 +21,14 @@ This document records the architecture and trade-offs for the `runtime` workstre
   - `replace_scene` replaces the top of the stack (leaving scenes beneath intact, matching cocos2d-x `Director::replaceScene`).
   - `pop_scene` is a safe no-op when `scene_depth() == 1`.
   - Leaving the top of the stack calls `focus_lost` on the outgoing/covered scene's `Input` so held keys and active pointer drags cannot stay stuck when returning via `pop_scene`.
-  - `on_enter` runs right after the incoming scene becomes active (`d.scene`/`d.actions`/`d.input` already point to it), solving setup ergonomics when switching scenes from inside an input handler.
+  - `on_enter` runs right after the incoming scene becomes active (`d.scene`/`d.actions`/`d.input` already point to it), solving setup ergonomics when switching scenes from inside an input handler. For instant `replace_scene` (no transition), `outgoing.scene.exit()` runs *before* `on_enter` so shared-resource teardown precedes setup.
+  - Note: `d.script(owner=...)`, `d.run(...)`, `d.add_fixed_system(...)`, and `d.input` always bind to the **currently active** scene; wire up an incoming scene inside `on_enter`.
 - **Script lifetime contract**:
   - **Node-owned scripts (`owner=Some(node)`)** are bound to the active scene slot at `d.script(...)` time:
     - On `replace_scene` or `pop_scene`, scripts owned by nodes of the discarded scene are immediately cancelled and unwound (running `defer` cleanup blocks).
     - On `push_scene`, scripts of the covered scene are **suspended**: they do not wake while covered, and their `wait(seconds)` / `next_frame()` timers track the scene's local clock (`slot.time` / `slot.frame`) so remaining wait time is preserved until `pop_scene` uncovers the scene.
     - Tip: pass `owner=d.scene.root()` for a scene-wide script tied to the scene's lifecycle.
-  - **Unowned scripts (`owner=None`)** are **Director-global**: they are not bound to any scene, keep running on the Director's global clock across `replace_scene`, `push_scene`, and `pop_scene`, and stop only when they return or are explicitly cancelled via `d.cancel(id)`. (Tested in `director/runtime_test.mbt`.)
+  - **Unowned scripts (`owner=None`)** are **Director-global**: they are not bound to any scene, keep running on the Director's global clock across `replace_scene`, `push_scene`, and `pop_scene`, and stop only when they return or are explicitly cancelled via `d.cancel(id)`. If an unowned script calls `d.play(node, action)` on a scene that is later replaced or popped, `play` observes the slot leaving the stack, stops the action, and returns cleanly instead of hanging. (Tested in `director/runtime_test.mbt`.)
 
 ## 3. Transitions & `Director::draw_commands()` (`director/`)
 
@@ -38,8 +39,9 @@ This document records the architecture and trade-offs for the `runtime` workstre
   - `Slide(dir, dur)`: translates vertices and `PushClip` rects of outgoing and incoming scenes across the active view area, wrapping each in a shifted `PushClip`/`PopClip` so neither scene can bleed across the seam.
   - Forward-compatible matching: draw command transforms match `Quad`, `Triangles`, and `PushClip` and pass other commands through untouched, keeping merges with stencil mask commands (`ws/visuals`) conflict-free.
 - **Transition lifecycle**:
-  - Input dispatch is suppressed while `in_transition()` is true so players cannot double-trigger buttons mid-transition.
-  - Outgoing scene behaviors run `on_exit` when the transition completes (or immediately if there is no transition, or if interrupted by a newer scene switch).
+  - Transitions advance on clamped real `dt` (independent of `paused` and `time_scale`), so pausing or setting `time_scale == 0` mid-transition never deadlocks navigation.
+  - While unpaused during a transition, queued input is discarded (not deferred) so players cannot double-trigger buttons mid-fade/slide. While paused, `while_paused` listeners still receive input even during a transition so pause menus always remain responsive.
+  - Outgoing scene behaviors run `on_exit` when the transition completes (or immediately before `on_enter` if there is no transition, or immediately if interrupted by a newer scene switch).
 - **Platform integration**: `run_game` in `web/app.mbt` and `native/app.mbt` now renders via `director.draw_commands()` instead of `director.scene.draw_commands()`.
 
 ## 4. `&Behavior` Lifecycle Hooks (`scene/`)
@@ -52,8 +54,8 @@ This document records the architecture and trade-offs for the `runtime` workstre
 ## 5. Pure `ResolutionPolicy` & `ExactFit` (`math/`, `render/camera.mbt`, `web/`, `native/`, `app/`)
 
 - Added `ResolutionPolicy { ShowAll; NoBorder; FixedWidth; FixedHeight; ExactFit }` and `ViewportFit { scale : Vec2; visible : Size; clip : Size?; viewport_rect : Rect }` with `ResolutionPolicy::fit(design, viewport)` in `math/resolution.mbt`.
-- **ExactFit support**: Added `zoom_y : Double` (defaulting to `zoom`) to `@render.Camera2D` in `render/camera.mbt`. All existing `@render.Camera2D(viewport, center?, zoom?)` calls remain 100% source-compatible, while `ExactFit` passes `zoom=fit.scale.x, zoom_y=fit.scale.y` so `view()`, `screen_to_world()`, and `visible_rect()` all handle non-uniform aspect scaling accurately.
-- Added `policy~ : @math.ResolutionPolicy = ShowAll` to `run_game` in `web/app.mbt`, `native/app.mbt`, `app/app_js.mbt`, and `app/app_native.mbt`, plus live switching via `Director::set_resolution_policy` (re-fitted every frame).
+- **ExactFit support**: Added `zoom_y : Double` (defaulting to `zoom`) and `Camera2D::with_zoom(Double)` to `@render.Camera2D` in `render/camera.mbt`. All existing `@render.Camera2D(viewport, center?, zoom?)` calls remain 100% source-compatible (note: because `Camera2D` is `pub(all)`, struct update syntax `{ ..cam, zoom }` changes only horizontal zoom — use `cam.with_zoom(z)` for uniform updates), while `ExactFit` passes `zoom=fit.scale.x, zoom_y=fit.scale.y` so `view()`, `screen_to_world()`, and `visible_rect()` all handle non-uniform aspect scaling accurately.
+- Added optional `policy? : @math.ResolutionPolicy` to `run_game` in `web/app.mbt`, `native/app.mbt`, `app/app_js.mbt`, and `app/app_native.mbt` (only overrides `director.resolution_policy()` when explicitly passed, preserving any policy pre-configured via `Director::set_resolution_policy`, which itself defaults to `ShowAll`).
 
 ## 6. Sub-frame Key Taps (`input/`)
 

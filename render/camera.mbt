@@ -50,6 +50,12 @@ pub fn Camera2D::screen_to_world(self : Camera2D, p : @math.Vec2) -> @math.Vec2 
 }
 
 ///|
+/// Return a copy of the camera with uniform zoom on both axes.
+pub fn Camera2D::with_zoom(self : Camera2D, zoom : Double) -> Camera2D {
+  { ..self, zoom, zoom_y: zoom, }
+}
+
+///|
 /// The world rectangle visible through the camera.
 pub fn Camera2D::visible_rect(self : Camera2D) -> @math.Rect {
   let w = self.viewport.width / self.zoom

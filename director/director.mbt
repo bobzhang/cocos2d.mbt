@@ -297,9 +297,11 @@ pub fn[E] Director::fixed_alpha(self : Director[E]) -> Double {
 ///|
 /// Register a callback invoked once per fixed simulation step (`dt == fixed_step`).
 ///
-/// By default (`global=false`), the system belongs to the active scene: it is
-/// suspended while that scene is covered by `push_scene` and discarded when the
-/// scene is replaced or popped. Pass `global=true` to run across all scenes.
+/// By default (`global=false`), the system belongs to the **currently active**
+/// scene: it is suspended while that scene is covered by `push_scene` and
+/// discarded when the scene is replaced or popped. To register a system for an
+/// incoming scene, call this inside the `on_enter` callback of `replace_scene`
+/// or `push_scene`. Pass `global=true` to run across all scenes.
 pub fn[E] Director::add_fixed_system(
   self : Director[E],
   run : (Double) -> Unit,
@@ -358,9 +360,11 @@ fn[E] Director::run_fixed_systems(self : Director[E], step : Double) -> Unit {
 ///|
 /// Queue replacing the active (top) scene with `scene`, applied deferred at
 /// the end of `tick`. Scripts owned by nodes of the replaced scene are
-/// cancelled, and its behaviors receive `on_exit` (immediately if there is no
-/// transition, or when the transition finishes). `on_enter`, if given, runs
-/// once `scene` becomes active (`d.scene`/`d.actions`/`d.input` point to it).
+/// cancelled, and its behaviors receive `on_exit` (immediately before
+/// `on_enter` if there is no transition, or when the transition finishes).
+/// `on_enter`, if given, runs once `scene` becomes active (`d.scene`,
+/// `d.actions`, `d.input` point to it — register listeners, scripts, actions,
+/// and fixed systems for `scene` here).
 pub fn[E] Director::replace_scene(
   self : Director[E],
   scene : @scene.Scene,
@@ -374,7 +378,9 @@ pub fn[E] Director::replace_scene(
 /// Queue pushing `scene` on top of the scene stack, applied deferred at the
 /// end of `tick`. The covered scene is suspended (its scripts, actions,
 /// behaviors, and fixed systems pause until `pop_scene` uncovers it).
-/// `on_enter`, if given, runs once `scene` becomes active.
+/// `on_enter`, if given, runs once `scene` becomes active (`d.scene`,
+/// `d.actions`, `d.input` point to it — register listeners, scripts, actions,
+/// and fixed systems for `scene` here).
 pub fn[E] Director::push_scene(
   self : Director[E],
   scene : @scene.Scene,
@@ -430,11 +436,8 @@ fn[E] Director::apply_scene_ops(self : Director[E]) -> Unit {
           sid => self.lookup_scene(sid),
           CancelOnly,
         )
-        if on_enter is Some(f) {
-          f()
-        }
-        match transition {
-          Some(tr) if tr.duration() > 0.0 =>
+        let has_tr = match transition {
+          Some(tr) if tr.duration() > 0.0 => {
             self.transition = Some({
               kind: tr,
               duration: tr.duration(),
@@ -442,7 +445,17 @@ fn[E] Director::apply_scene_ops(self : Director[E]) -> Unit {
               outgoing,
               discard_outgoing: true,
             })
-          _ => outgoing.scene.exit()
+            true
+          }
+          _ => {
+            // Instant replace: exit outgoing scene before entering the new one.
+            outgoing.scene.exit()
+            false
+          }
+        }
+        ignore(has_tr)
+        if on_enter is Some(f) {
+          f()
         }
       }
       Push(next_scene, transition, on_enter) => {
@@ -522,7 +535,9 @@ pub fn[E] Director::focus_lost(self : Director[E]) -> Unit {
 /// 1. advance the game clock by `dt` (clamped to `0..max_dt`) × `time_scale`
 ///    — unless paused;
 /// 2. dispatch queued input, converted to world space (while paused, only to
-///    `while_paused` listeners; suppressed during a scene transition);
+///    `while_paused` listeners — including during transitions; while unpaused
+///    during a scene transition, queued events are discarded rather than
+///    deferred);
 /// 3. unless paused:
 ///    - step registered fixed-update systems via the accumulator (capped at
 ///      `max_fixed_steps` per frame);
@@ -532,8 +547,9 @@ pub fn[E] Director::focus_lost(self : Director[E]) -> Unit {
 ///    - resume scripts whose `play` just finished (same frame);
 ///    while paused, only unwind cancelled scripts;
 /// 4. clear per-frame input state (`pressed` / `released`);
-/// 5. advance any active transition and apply deferred scene switches
-///    (`replace_scene` / `push_scene` / `pop_scene`).
+/// 5. advance any active transition on clamped real `dt` (so pausing or
+///    `time_scale == 0` can never deadlock a transition) and apply deferred
+///    scene switches (`replace_scene` / `push_scene` / `pop_scene`).
 ///
 /// Returns the events actions emitted this frame.
 pub fn[E] Director::tick(
@@ -558,7 +574,7 @@ pub fn[E] Director::tick(
   }
   let events = self.queue.copy()
   self.queue.clear()
-  if self.transition is None {
+  if self.transition is None || self.paused {
     for ev in events {
       let world = ev.map_pos(p => self.camera.screen_to_world(p))
       self.input.dispatch(self.scene, world, paused=self.paused)
@@ -590,8 +606,8 @@ pub fn[E] Director::tick(
     emitted
   }
   self.input.end_frame()
-  if !self.paused && self.transition is Some(tr) {
-    tr.elapsed += gdt
+  if self.transition is Some(tr) {
+    tr.elapsed += dt
     if tr.elapsed + 1.0e-9 >= tr.duration {
       self.finish_transition()
     }
@@ -650,11 +666,13 @@ pub fn[E] Director::render(
 ///|
 /// Start an async script now; it runs until its first `wait…`.
 ///
-/// With an `owner`, the script belongs to the active scene: it is cancelled
-/// when that node is destroyed or the scene is replaced/popped, and suspended
-/// while the scene is covered by `push_scene`. (Pass `owner=d.scene.root()` for
-/// a scene-wide script.) Without an `owner`, the script is Director-global and
-/// keeps running across scene switches until it finishes or is cancelled.
+/// With an `owner` (which must belong to the **currently active** scene; use
+/// `on_enter` when starting scripts for an incoming scene), the script belongs
+/// to the active scene: it is cancelled when that node is destroyed or the
+/// scene is replaced/popped, and suspended while the scene is covered by
+/// `push_scene`. (Pass `owner=d.scene.root()` for a scene-wide script.)
+/// Without an `owner`, the script is Director-global and keeps running across
+/// scene switches until it finishes or is cancelled.
 ///
 /// Errors a script raises are collected (see `take_errors`) instead of
 /// stopping the game.
@@ -681,7 +699,8 @@ pub fn[E] Director::is_running(self : Director[E], id : ScriptId) -> Bool {
 }
 
 ///|
-/// Shorthand for `actions.run(scene, node, action)`.
+/// Shorthand for `actions.run(scene, node, action)` on the **currently active**
+/// scene (use `on_enter` to start actions on an incoming scene).
 pub fn[E] Director::run(
   self : Director[E],
   node : @scene.NodeId,
@@ -757,23 +776,28 @@ pub async fn[E] Director::wait_until(
 
 ///|
 /// Run `action` on `node` and wait until it finishes (or the node is
-/// destroyed, or the action is stopped). If the script is cancelled
-/// meanwhile, the action is stopped too.
+/// destroyed, the action is stopped, or the target scene is replaced/popped).
+/// If the script is cancelled meanwhile, the action is stopped too.
 pub async fn[E] Director::play(
   self : Director[E],
   node : @scene.NodeId,
   action : @action.Action[E],
 ) -> Unit {
-  let (target_scene, target_actions) = match
+  let (target_slot_id, target_scene, target_actions) = match
     self.scripts.current_scene_id().bind(sid => self.find_slot(sid)) {
-    Some(slot) => (slot.scene, slot.actions)
-    None => (self.scene, self.actions)
+    Some(slot) => (slot.id, slot.scene, slot.actions)
+    None => {
+      let top = self.active_slot()
+      (top.id, top.scene, top.actions)
+    }
   }
   let id = target_actions.run(target_scene, node, action)
   defer target_actions.stop(id)
   self.scripts.wait_until(
     sid => self.lookup_scene(sid),
-    () => !target_actions.is_running(id),
+    () => {
+      !target_actions.is_running(id) || self.find_slot(target_slot_id) is None
+    },
     kind=ActionDone,
   )
 }
