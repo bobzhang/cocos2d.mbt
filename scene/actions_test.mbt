@@ -87,3 +87,32 @@ test "actions drive the rendered frame" {
     ),
   )
 }
+
+///|
+test "sprite-frame animation swaps images through Animate and reversed" {
+  let s = @scene.Scene::new()
+  let f0 = @scene.Image(@arena.Handle::from_raw(0), @math.Size(20, 20))
+  let f1 = @scene.Image(@arena.Handle::from_raw(1), @math.Size(20, 20))
+  let f2 = @scene.Image(@arena.Handle::from_raw(2), @math.Size(20, 20))
+  let hero = s.spawn(visual=Sprite(f0), pos=v(10, 10))
+  s.node(hero).set_frames([f0, f1, f2])
+  let acts : @scene.Actions[Unit] = @scene.Actions::new()
+  let anim : @action.Action[Unit] = @action.animate(3, dur=0.3)
+  let _ = acts.run(s, hero, anim + anim.reversed())
+  let cam = @render.Camera2D(@math.Size(20, 20))
+  let snaps = []
+  for _ in 0..<6 {
+    snaps.push(s.render(cam).to_ascii(cols=2, rows=1))
+    let _ = acts.step(s, 0.1)
+  }
+  debug_inspect(
+    snaps,
+    content=(
+      #|["AA", "BB", "CC", "CC", "BB", "AA"]
+    ),
+  )
+  // Out-of-bounds set_frame is a safe no-op.
+  s.node(hero).set_frame(99)
+  s.node(hero).set_frame(-1)
+  inspect(s.render(cam).to_ascii(cols=2, rows=1), content="AA")
+}

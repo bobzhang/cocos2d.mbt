@@ -11,7 +11,7 @@ extern "js" fn gl_create(canvas_id : String) -> Gl =
   #|  const canvas = document.getElementById(canvasId);
   #|  if (!canvas) return null;
   #|  const gl = canvas.getContext("webgl2", {
-  #|    alpha: false, premultipliedAlpha: true, antialias: true, depth: false, stencil: false,
+  #|    alpha: false, premultipliedAlpha: true, antialias: true, depth: false, stencil: true,
   #|  });
   #|  if (!gl) return null;
   #|  // textures[slot]: WebGLTexture; sources[slot]: what to re-upload after a
@@ -63,10 +63,15 @@ extern "js" fn gl_create(canvas_id : String) -> Gl =
   #|    const fs = compile(gl.FRAGMENT_SHADER, `#version 300 es
   #|      precision mediump float;
   #|      uniform sampler2D u_tex;
+  #|      uniform float u_alpha_threshold;
   #|      in vec2 v_uv;
   #|      in vec4 v_color;
   #|      out vec4 o_color;
-  #|      void main() { o_color = texture(u_tex, v_uv) * v_color; }`);
+  #|      void main() {
+  #|        vec4 c = texture(u_tex, v_uv) * v_color;
+  #|        if (u_alpha_threshold > 0.0 && c.a < u_alpha_threshold) discard;
+  #|        o_color = c;
+  #|      }`);
   #|    const prog = gl.createProgram();
   #|    gl.attachShader(prog, vs);
   #|    gl.attachShader(prog, fs);
@@ -99,8 +104,15 @@ extern "js" fn gl_create(canvas_id : String) -> Gl =
   #|      new Uint8Array([255, 255, 255, 255]));
   #|    gl.uniform1i(gl.getUniformLocation(prog, "u_tex"), 0);
   #|    g.uView = gl.getUniformLocation(prog, "u_view");
+  #|    g.uAlphaThreshold = gl.getUniformLocation(prog, "u_alpha_threshold");
+  #|    gl.uniform1f(g.uAlphaThreshold, 0.0);
+  #|    gl.disable(gl.STENCIL_TEST);
+  #|    gl.colorMask(true, true, true, true);
+  #|    gl.stencilMask(0xff);
+  #|    gl.clearStencil(0);
   #|    g.vboCap = 0; g.iboCap = 0;
   #|    g.lastTex = undefined; g.lastFilter = -1; g.lastBlend = -1;
+  #|    g.lastAlphaThreshold = 0.0; g.lastStencilMode = -1; g.lastStencilRef = -1;
   #|  };
   #|  // CPU-side staging, reused across frames.
   #|  g.vbytes = new ArrayBuffer(0);
@@ -231,8 +243,17 @@ extern "js" fn gl_begin(
   #|  if (m > 0) gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, idx, 0, m);
   #|  gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
   #|  gl.disable(gl.SCISSOR_TEST);
+  #|  gl.disable(gl.STENCIL_TEST);
+  #|  gl.colorMask(true, true, true, true);
+  #|  gl.stencilMask(0xff);
   #|  gl.clearColor(clear[0], clear[1], clear[2], 1);
-  #|  gl.clear(gl.COLOR_BUFFER_BIT);
+  #|  gl.clearStencil(0);
+  #|  gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+  #|  if (g.lastAlphaThreshold !== 0.0) {
+  #|    gl.uniform1f(g.uAlphaThreshold, 0.0);
+  #|    g.lastAlphaThreshold = 0.0;
+  #|  }
+  #|  g.lastStencilMode = 0; g.lastStencilRef = 0;
   #|  g.viewMat.set(view);
   #|  gl.uniformMatrix3fv(g.uView, false, g.viewMat);
   #|  gl.activeTexture(gl.TEXTURE0);
@@ -257,6 +278,53 @@ extern "js" fn gl_scissor(
   #|  const gl = g.gl;
   #|  if (g.lost) return;
   #|  if (on) { gl.enable(gl.SCISSOR_TEST); gl.scissor(x, y, w, h); } else gl.disable(gl.SCISSOR_TEST);
+  #|}
+
+///|
+/// Configure stencil testing / mask writing.
+/// mode: 0 off, 1 write (INCR where == level), 2 erase (DECR where == level),
+/// 3 test (draw where == level).
+extern "js" fn gl_stencil(
+  g : Gl,
+  mode : Int32,
+  level : Int32,
+  alpha_threshold : Double,
+) -> Unit =
+  #|(g, mode, level, alphaThreshold) => {
+  #|  const gl = g.gl;
+  #|  if (g.lost) return;
+  #|  const refVal = level < 0 ? 0 : (level > 255 ? 255 : level);
+  #|  const alpha = (mode === 1 || mode === 2) ? alphaThreshold : 0.0;
+  #|  if (alpha !== g.lastAlphaThreshold) {
+  #|    gl.uniform1f(g.uAlphaThreshold, alpha);
+  #|    g.lastAlphaThreshold = alpha;
+  #|  }
+  #|  if (mode === g.lastStencilMode && refVal === g.lastStencilRef) return;
+  #|  g.lastStencilMode = mode;
+  #|  g.lastStencilRef = refVal;
+  #|  if (mode === 0) {
+  #|    gl.disable(gl.STENCIL_TEST);
+  #|    gl.colorMask(true, true, true, true);
+  #|    gl.stencilMask(0x00);
+  #|  } else if (mode === 1) {
+  #|    gl.enable(gl.STENCIL_TEST);
+  #|    gl.colorMask(false, false, false, false);
+  #|    gl.stencilMask(0xff);
+  #|    gl.stencilFunc(gl.EQUAL, refVal, 0xff);
+  #|    gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
+  #|  } else if (mode === 2) {
+  #|    gl.enable(gl.STENCIL_TEST);
+  #|    gl.colorMask(false, false, false, false);
+  #|    gl.stencilMask(0xff);
+  #|    gl.stencilFunc(gl.EQUAL, refVal, 0xff);
+  #|    gl.stencilOp(gl.KEEP, gl.KEEP, gl.DECR);
+  #|  } else {
+  #|    gl.enable(gl.STENCIL_TEST);
+  #|    gl.colorMask(true, true, true, true);
+  #|    gl.stencilMask(0x00);
+  #|    gl.stencilFunc(gl.EQUAL, refVal, 0xff);
+  #|    gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+  #|  }
   #|}
 
 ///|

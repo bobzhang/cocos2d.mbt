@@ -66,6 +66,24 @@ pub(all) struct Vertex {
 }
 
 ///|
+/// Stencil buffer state for a GPU draw op.
+#derive(Debug, Eq, Hash)
+pub(all) enum StencilState {
+  /// Stencil test disabled; normal color writes.
+  Off
+  /// Write a mask shape (color writes off): where stencil == `level`, increment
+  /// to `level + 1`. Fragments with alpha < `alpha_threshold` are discarded
+  /// (`0.0` disables alpha testing).
+  Write(level~ : Int32, alpha_threshold~ : Double)
+  /// Erase a mask shape (color writes off): where stencil == `level`, decrement
+  /// to `level - 1`. Fragments with alpha < `alpha_threshold` are discarded
+  /// (`0.0` disables alpha testing).
+  Erase(level~ : Int32, alpha_threshold~ : Double)
+  /// Draw masked content (color writes on): pass only where stencil == `level`.
+  Test(level~ : Int32)
+}
+
+///|
 /// One drawing instruction, in painter's order (later draws on top).
 #derive(Debug, Eq)
 pub(all) enum DrawCmd {
@@ -77,6 +95,15 @@ pub(all) enum DrawCmd {
   /// intersection) until the matching `PopClip`.
   PushClip(@math.Rect)
   PopClip
+  /// Start defining a stencil mask. Subsequent draws write to the stencil
+  /// buffer (no color) until `UseMask`. `alpha_threshold` discards stencil
+  /// fragments with alpha below it (`0.0` disables alpha testing). When
+  /// `inverted` is true, masked content draws *outside* the stencil shape.
+  BeginMask(alpha_threshold~ : Double, inverted~ : Bool)
+  /// Finish defining the stencil mask and start drawing masked content.
+  UseMask
+  /// Leave the current stencil mask, restoring the enclosing mask (if any).
+  EndMask
 }
 
 ///|
@@ -87,6 +114,8 @@ pub(all) enum GpuOp {
   Draw(material~ : Material, first~ : Int32, count~ : Int32)
   /// Set (or with `None`, disable) the world-space scissor rectangle.
   SetClip(@math.Rect?)
+  /// Set stencil buffer test / write mode for following draws.
+  SetStencil(StencilState)
 }
 
 ///|

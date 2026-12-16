@@ -169,6 +169,48 @@ pub fn NodeRef::set_clip(self : NodeRef, on : Bool) -> Unit {
 }
 
 ///|
+pub fn NodeRef::mask(self : NodeRef) -> Mask? {
+  self.read(n => n.mask, None)
+}
+
+///|
+pub fn NodeRef::parallax(self : NodeRef) -> ParallaxOffset? {
+  self.read(n => n.parallax, None)
+}
+
+///|
+/// Set (or with `None`, clear) per-child parallax scrolling parameters.
+pub fn NodeRef::set_parallax(
+  self : NodeRef,
+  parallax : ParallaxOffset?,
+) -> Unit {
+  self.edit(n => n.parallax = parallax)
+}
+
+///|
+/// Set (or with `None`, clear) a stencil mask on this node, like cocos2d-x
+/// `ClippingNode`. The stencil node is reparented under this node so its
+/// transform and lifetime follow it, and it is skipped during normal child
+/// drawing. Invalid or cyclic stencil handles are ignored.
+pub fn NodeRef::set_mask(self : NodeRef, mask : Mask?) -> Unit {
+  let scene = self.scene
+  match mask {
+    None => self.edit(n => n.mask = None)
+    Some(m) => {
+      if !scene.is_alive(self.id) || !scene.is_alive(m.stencil) {
+        return
+      }
+      if scene.parent(m.stencil) != Some(self.id) {
+        if !scene.reparent(m.stencil, self.id) {
+          return
+        }
+      }
+      self.edit(n => n.mask = Some(m))
+    }
+  }
+}
+
+///|
 pub fn NodeRef::name(self : NodeRef) -> String {
   self.read(n => n.name, "")
 }
@@ -186,6 +228,29 @@ pub fn NodeRef::visual(self : NodeRef) -> Visual {
 ///|
 pub fn NodeRef::set_visual(self : NodeRef, v : Visual) -> Unit {
   self.edit(n => n.visual = v)
+}
+
+///|
+/// Sprite frames attached to this node for `@action.Animate`.
+pub fn NodeRef::frames(self : NodeRef) -> Array[Image] {
+  self.read(n => n.frames.copy(), [])
+}
+
+///|
+/// Attach sprite frames so `set_frame` (and `@action.Animate`) can swap the
+/// node's `Sprite` visual by index.
+pub fn NodeRef::set_frames(self : NodeRef, frames : Array[Image]) -> Unit {
+  self.edit(n => n.frames = frames.copy())
+}
+
+///|
+/// Swap this node's visual to `frames[index]` if `index` is in bounds.
+pub fn NodeRef::set_frame(self : NodeRef, index : Int32) -> Unit {
+  self.edit(n => {
+    if index >= 0 && index < n.frames.length() {
+      n.visual = Sprite(n.frames[index])
+    }
+  })
 }
 
 ///|
@@ -251,4 +316,9 @@ pub impl @action.Target for NodeRef with fn set_visible(self, v) {
 ///|
 pub impl @action.Target for NodeRef with fn remove_self(self) {
   NodeRef::destroy(self)
+}
+
+///|
+pub impl @action.Target for NodeRef with fn set_frame(self, frame) {
+  NodeRef::set_frame(self, frame)
 }

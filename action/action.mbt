@@ -32,6 +32,8 @@ pub(all) enum Action[E] {
   ScaleTo(@math.Vec2, dur~ : Double)
   FadeTo(Double, dur~ : Double)
   TintTo(@math.Color, dur~ : Double)
+  /// Step through sprite frame indices evenly over `dur` seconds.
+  Animate(Array[Int32], dur~ : Double)
   // -- combinators
   /// One after another. Also `a + b`.
   Seq(Array[Action[E]])
@@ -65,6 +67,21 @@ pub impl[E] BitOr for Action[E] with fn lor(a, b) {
     (x, Par(ys)) => Par([x, ..ys])
     (x, y) => Par([x, y])
   }
+}
+
+///|
+/// Build an `Animate` action over `count` consecutive frames starting at
+/// `start` (`start, start + 1, ..., start + count - 1`).
+pub fn[E] animate(
+  count : Int32,
+  dur~ : Double,
+  start~ : Int32 = 0,
+) -> Action[E] {
+  let frames = []
+  for i in 0..<count {
+    frames.push(start + i)
+  }
+  Animate(frames, dur~)
 }
 
 ///|
@@ -132,7 +149,8 @@ pub fn[E] Action::duration(self : Action[E]) -> Duration {
     | ScaleBy(_, dur~)
     | ScaleTo(_, dur~)
     | FadeTo(_, dur~)
-    | TintTo(_, dur~) => Finite(@cmp.maximum(dur, 0.0))
+    | TintTo(_, dur~)
+    | Animate(_, dur~) => Finite(@cmp.maximum(dur, 0.0))
     Seq(xs) => xs.fold(init=Finite(0.0), (acc, a) => acc + a.duration())
     Par(xs) => xs.fold(init=Finite(0.0), (acc, a) => acc.max(a.duration()))
     Repeat(a, n) =>
@@ -196,6 +214,7 @@ pub fn[E] Action::reversed(self : Action[E]) -> Action[E] raise NotReversible {
       }
       ScaleBy({ x: 1.0 / f.x, y: 1.0 / f.y, }, dur~)
     }
+    Animate(frames, dur~) => Animate(frames.rev(), dur~)
     Seq(xs) => Seq(xs.rev().map(a => a.reversed()))
     Par(xs) => {
       // Children that finish early must *start* late when reversed.

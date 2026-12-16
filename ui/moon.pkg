@@ -1,0 +1,12 @@
+import {
+  "dii/cocos2d/math",
+  "dii/cocos2d/render",
+  "dii/cocos2d/scene",
+  "dii/cocos2d/input",
+  "dii/cocos2d/text",
+  "moonbitlang/core/math" @libm,
+}
+
+import {
+  "dii/cocos2d/arena",
+} for "test"

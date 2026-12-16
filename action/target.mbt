@@ -14,6 +14,12 @@ pub(open) trait Target {
   fn set_color(Self, @math.Color) -> Unit
   fn set_visible(Self, Bool) -> Unit
   fn remove_self(Self) -> Unit
+  fn set_frame(Self, Int32) -> Unit = _
+}
+
+///|
+impl Target with fn set_frame(_self, _frame) {
+  ()
 }
 
 ///|
@@ -27,6 +33,7 @@ pub(all) struct Props {
   mut color : @math.Color
   mut visible : Bool
   mut removed : Bool
+  mut frame : Int32
 }
 
 ///|
@@ -37,8 +44,9 @@ pub fn Props::Props(
   opacity~ : Double = 1.0,
   color~ : @math.Color = @math.white,
   visible~ : Bool = true,
+  frame~ : Int32 = 0,
 ) -> Props {
-  { pos, rotation, scale, opacity, color, visible, removed: false, }
+  { pos, rotation, scale, opacity, color, visible, removed: false, frame, }
 }
 
 ///|
@@ -104,4 +112,9 @@ pub impl Target for Props with fn set_visible(self, v) {
 ///|
 pub impl Target for Props with fn remove_self(self) {
   self.removed = true
+}
+
+///|
+pub impl Target for Props with fn set_frame(self, frame) {
+  self.frame = frame
 }

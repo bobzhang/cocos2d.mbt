@@ -4,6 +4,9 @@
 priv enum Step {
   EnterClip(@math.Rect)
   LeaveClip
+  EnterMask(alpha_threshold~ : Double, inverted~ : Bool)
+  UseMask
+  LeaveMask
   Visit(
     id~ : NodeId,
     node~ : Node,
@@ -11,6 +14,7 @@ priv enum Step {
     parent~ : @math.Affine,
     alpha~ : Double,
     clip~ : @math.Rect?,
+    stencil~ : Bool,
   )
 }
 
@@ -25,9 +29,10 @@ fn Scene::walk(self : Scene) -> Array[Step] {
     parent_world : @math.Affine,
     parent_alpha : Double,
     clip : @math.Rect?,
+    in_stencil : Bool,
   ) {
     guard self.get(id) is Some(n) && n.visible else { return }
-    let world = parent_world * n.transform.to_affine()
+    let world = node_world(parent_world, n)
     let alpha = parent_alpha * n.opacity
     let clip = if n.clip {
       let r = world.apply_rect(
@@ -43,24 +48,61 @@ fn Scene::walk(self : Scene) -> Array[Step] {
     } else {
       clip
     }
+    let active_mask : Mask? = if !in_stencil {
+      match n.mask {
+        Some(m) if self.is_alive(m.stencil) => {
+          steps.push(
+            EnterMask(alpha_threshold=m.alpha_threshold, inverted=m.inverted),
+          )
+          // Stencil uses alpha=1.0 so fading the masked parent does not erode
+          // its own stencil's alpha threshold.
+          go(m.stencil, world, 1.0, clip, true)
+          steps.push(UseMask)
+          Some(m)
+        }
+        _ => None
+      }
+    } else {
+      None
+    }
+    let stencil_id = active_mask.map(m => m.stencil)
     let kids = self.sorted_children(n)
     for k in kids {
+      if stencil_id == Some(k) {
+        continue
+      }
       if self.get(k) is Some(kn) && kn.z < 0 {
-        go(k, world, alpha, clip)
+        go(k, world, alpha, clip, in_stencil)
       }
     }
-    steps.push(Visit(id~, node=n, world~, parent=parent_world, alpha~, clip~))
+    steps.push(
+      Visit(
+        id~,
+        node=n,
+        world~,
+        parent=parent_world,
+        alpha~,
+        clip~,
+        stencil=in_stencil,
+      ),
+    )
     for k in kids {
-      if self.get(k) is Some(kn) && kn.z >= 0 {
-        go(k, world, alpha, clip)
+      if stencil_id == Some(k) {
+        continue
       }
+      if self.get(k) is Some(kn) && kn.z >= 0 {
+        go(k, world, alpha, clip, in_stencil)
+      }
+    }
+    if active_mask is Some(_) {
+      steps.push(LeaveMask)
     }
     if n.clip {
       steps.push(LeaveClip)
     }
   }
 
-  go(self.root, @math.identity, 1.0, None)
+  go(self.root, @math.identity, 1.0, None, false)
   steps
 }
 
@@ -85,35 +127,7 @@ pub fn Image::quad(
   let ox = if s.flip_x { sw - s.offset.x - fw } else { s.offset.x }
   let oy_top = if s.flip_y { sh - s.offset.y - fh } else { s.offset.y }
   let rect = @math.Rect(ox * kx, (sh - oy_top - fh) * ky, fw * kx, fh * ky)
-  // Texture corners of the region (which is fh × fw when rotated).
-  let (rw, rh) = if s.rotated { (fh, fw) } else { (fw, fh) }
-  // A texture of unknown size (0) maps to the frame itself instead of NaN.
-  let tw = if s.texture_size.width > 0.0 { s.texture_size.width } else { rw }
-  let th = if s.texture_size.height > 0.0 { s.texture_size.height } else { rh }
-  let left = s.frame.min_x() / tw
-  let right = (s.frame.min_x() + rw) / tw
-  let top = s.frame.min_y() / th // v = 0 is the image's top row
-  let bottom = (s.frame.min_y() + rh) / th
-  // Corners in quad order: bottom-left, bottom-right, top-right, top-left.
-  // A frame rotated clockwise has its image's bottom-left at the region's
-  // top-left (as in cocos2d-x `Sprite::setTextureCoords`).
-  let c : FixedArray[(Double, Double)] = if s.rotated {
-    [(left, top), (left, bottom), (right, bottom), (right, top)]
-  } else {
-    [(left, bottom), (right, bottom), (right, top), (left, top)]
-  }
-  // Flips mirror the image: swap which texture corner each quad corner gets.
-  let c : FixedArray[(Double, Double)] = if s.flip_x {
-    [c[1], c[0], c[3], c[2]]
-  } else {
-    c
-  }
-  let c : FixedArray[(Double, Double)] = if s.flip_y {
-    [c[3], c[2], c[1], c[0]]
-  } else {
-    c
-  }
-  @render.quad_uv(world, rect, c, color~)
+  @render.quad_uv(world, rect, s.uv_corners(), color~)
 }
 
 ///|
@@ -124,6 +138,10 @@ pub fn Scene::draw_commands(self : Scene) -> Array[@render.DrawCmd] {
     match step {
       EnterClip(r) => out.push(PushClip(r))
       LeaveClip => out.push(PopClip)
+      EnterMask(alpha_threshold~, inverted~) =>
+        out.push(BeginMask(alpha_threshold~, inverted~))
+      UseMask => out.push(UseMask)
+      LeaveMask => out.push(EndMask)
       Visit(node=n, world~, parent~, alpha~, ..) => {
         let alpha = alpha * n.color.a
         if alpha <= 0.0 {
@@ -155,6 +173,17 @@ pub fn Scene::draw_commands(self : Scene) -> Array[@render.DrawCmd] {
                 s.quad(world, size, color.to_rgba8(premultiply=true)),
               ),
             )
+          NineSlice(s, insets) => {
+            let mat = @render.Material(
+              texture=s.texture,
+              blend=s.blend,
+              filter=s.filter,
+            )
+            let rgba = color.to_rgba8(premultiply=true)
+            for q in s.nine_slice_quads(insets, world, size, rgba) {
+              out.push(Quad(mat, q))
+            }
+          }
           Custom(d) => d.draw({ world, parent, size, color, out, })
         }
       }
@@ -180,7 +209,9 @@ pub fn Scene::render(
 pub fn Scene::nodes_at(self : Scene, p : @math.Vec2) -> Array[NodeId] {
   let hits = []
   for step in self.walk().rev() {
-    guard step is Visit(id~, node=n, world~, clip~, ..) else { continue }
+    guard step is Visit(id~, node=n, world~, clip~, stencil=false, ..) else {
+      continue
+    }
     if clip is Some(c) && !c.contains(p) {
       continue
     }
@@ -204,7 +235,7 @@ pub fn Scene::draw_order(self : Scene) -> Array[NodeId] {
   .iter()
   .filter_map(step => {
     match step {
-      Visit(id~, ..) => Some(id)
+      Visit(id~, stencil=false, ..) => Some(id)
       _ => None
     }
   })

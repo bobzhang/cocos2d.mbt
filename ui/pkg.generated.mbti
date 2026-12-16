@@ -1,0 +1,55 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dii/cocos2d/ui"
+
+import {
+  "dii/cocos2d/arena",
+  "dii/cocos2d/input",
+  "dii/cocos2d/math",
+  "dii/cocos2d/scene",
+  "dii/cocos2d/text",
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct Button {
+  node : @arena.Handle[@scene.Node]
+  // private fields
+}
+pub fn Button::destroy(Self) -> Unit
+pub fn Button::is_enabled(Self) -> Bool
+pub fn Button::is_pressed(Self) -> Bool
+pub fn Button::label_node(Self) -> @arena.Handle[@scene.Node]?
+pub fn Button::new(@scene.Scene, @input.Input, visual~ : @scene.Visual, pressed? : @scene.Visual, disabled? : @scene.Visual, pos? : @math.Vec2, size? : @math.Size, anchor? : @math.Vec2, parent? : @arena.Handle[@scene.Node], z? : Int32, name? : String, color? : @math.Color, pressed_color? : @math.Color, disabled_color? : @math.Color, press_scale? : Double, font? : @text.FontFace, text? : String, label_color? : @math.Color, enabled? : Bool, while_paused? : Bool, on_click? : () -> Unit) -> Self
+pub fn Button::node(Self) -> @arena.Handle[@scene.Node]
+pub fn Button::set_enabled(Self, Bool) -> Unit
+pub fn Button::set_text(Self, String) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FillMode {
+  LeftToRight
+  RightToLeft
+  BottomToTop
+  TopToBottom
+  RadialCW
+  RadialCCW
+}
+
+pub struct ProgressBar {
+  node : @arena.Handle[@scene.Node]
+  // private fields
+}
+pub fn ProgressBar::destroy(Self) -> Unit
+pub fn ProgressBar::mode(Self) -> FillMode
+pub fn ProgressBar::new(@scene.Scene, size~ : @math.Size, value? : Double, mode? : FillMode, track? : @scene.Visual, track_color? : @math.Color, fill? : @scene.Visual, fill_color? : @math.Color, padding? : @scene.Insets, pos? : @math.Vec2, anchor? : @math.Vec2, parent? : @arena.Handle[@scene.Node], z? : Int32, name? : String) -> Self
+pub fn ProgressBar::node(Self) -> @arena.Handle[@scene.Node]
+pub fn ProgressBar::set_mode(Self, FillMode) -> Unit
+pub fn ProgressBar::set_value(Self, Double) -> Unit
+pub fn ProgressBar::value(Self) -> Double
+
+// Type aliases
+
+// Traits

@@ -12,8 +12,11 @@ pub struct Node {
   priv mut color : @math.Color
   priv mut visible : Bool
   priv mut clip : Bool
+  priv mut mask : Mask?
+  priv mut parallax : ParallaxOffset?
   priv mut name : String
   priv mut visual : Visual
+  priv mut frames : Array[Image]
 }
 
 ///|
@@ -44,8 +47,11 @@ fn new_node(order : Int64, visual : Visual) -> Node {
     color: @math.white,
     visible: true,
     clip: false,
+    mask: None,
+    parallax: None,
     name: "",
     visual,
+    frames: [],
   }
 }
 
@@ -97,6 +103,7 @@ pub fn Scene::spawn(
   let parent = parent.unwrap_or(self.root)
   let (default_size, default_anchor) : (@math.Size, @math.Vec2) = match visual {
     Sprite(s) => (s.source_size, { x: 0.5, y: 0.5, })
+    NineSlice(s, _) => (s.source_size, { x: 0.5, y: 0.5, })
     _ => ({ width: 0, height: 0, }, @math.zero)
   }
   let node = new_node(self.next_order, visual)
@@ -223,12 +230,21 @@ pub fn Scene::find(self : Scene, path : String, from? : NodeId) -> NodeId? {
 ///|
 /// Node → world transform (walks up to the root).
 pub fn Scene::world_transform(self : Scene, id : NodeId) -> @math.Affine {
-  for cur = Some(id), m = @math.identity {
+  let chain : Array[Node] = []
+  for cur = Some(id) {
     match cur.bind(c => self.get(c)) {
-      Some(n) => continue n.parent, n.transform.to_affine() * m
-      None => break m
+      Some(n) => {
+        chain.push(n)
+        continue n.parent
+      }
+      None => break
     }
   }
+  let mut m = @math.identity
+  for i = chain.length() - 1; i >= 0; i = i - 1 {
+    m = node_world(m, chain[i])
+  }
+  m
 }
 
 ///|
@@ -283,11 +299,11 @@ pub fn Scene::update(self : Scene, dt : Double) -> Unit {
         Some(p) => self.world_transform(p)
         None => @math.identity
       }
-      let own = self
-        .get(id)
-        .map(n => n.transform.to_affine())
-        .unwrap_or(@math.identity)
-      d.update({ dt, world: parent_world * own, parent: parent_world, })
+      let world = match self.get(id) {
+        Some(n) => node_world(parent_world, n)
+        None => parent_world
+      }
+      d.update({ dt, world, parent: parent_world, })
     }
   }
 }

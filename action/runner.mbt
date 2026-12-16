@@ -102,7 +102,8 @@ fn[E] is_seekable(a : Action[E]) -> Bool {
     | ScaleBy(_, ..)
     | ScaleTo(_, ..)
     | FadeTo(_, ..)
-    | TintTo(_, ..) => true
+    | TintTo(_, ..)
+    | Animate(_, ..) => true
     Place(_) | SetVisible(_) | RemoveSelf | Emit(_) => false
     Repeat(_, _) | Forever(_) => false
     Seq(xs) | Par(xs) => xs.iter().all(is_seekable)
@@ -123,7 +124,8 @@ fn[E] Cursor::new(a : Action[E]) -> Cursor[E] {
     | ScaleBy(_, ..)
     | ScaleTo(_, ..)
     | FadeTo(_, ..)
-    | TintTo(_, ..) =>
+    | TintTo(_, ..)
+    | Animate(_, ..) =>
       Leaf({
         recipe: a,
         dur: finite_or_zero(a.duration()),
@@ -249,6 +251,17 @@ fn[E] make_apply(a : Action[E], t : &Target) -> (Double) -> Unit {
           b: x.b.clamp(min=0.0, max=1.0),
           a: x.a.clamp(min=0.0, max=1.0),
         })
+      }
+    }
+    Animate(frames, ..) => {
+      let n = frames.length()
+      p => {
+        if n > 0 {
+          let idx = @libm.floor(p * n.to_double() + 1.0e-9)
+            .to_int()
+            .clamp(min=0, max=n - 1)
+          t.set_frame(frames[idx])
+        }
       }
     }
     _ => _ => ()

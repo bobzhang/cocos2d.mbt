@@ -37,6 +37,7 @@ pub struct DrawContext {
 }
 pub fn DrawContext::fill_rect(Self, @math.Rect, color? : @math.Color, material? : @render.Material) -> Unit
 pub fn DrawContext::push(Self, @render.DrawCmd) -> Unit
+pub fn DrawContext::sub(Self, world? : @math.Affine, size? : @math.Size, color? : @math.Color) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Image {
@@ -52,7 +53,28 @@ pub(all) struct Image {
   filter : @render.Filter
 }
 pub fn Image::Image(@arena.Handle[@render.Texture], @math.Size, frame? : @math.Rect, rotated? : Bool, offset? : @math.Vec2, source_size? : @math.Size, flip_x? : Bool, flip_y? : Bool, blend? : @render.Blend, filter? : @render.Filter) -> Self
+pub fn Image::nine_slice_quads(Self, Insets, @math.Affine, @math.Size, UInt32) -> Array[FixedArray[@render.Vertex]]
 pub fn Image::quad(Self, @math.Affine, @math.Size, UInt32) -> FixedArray[@render.Vertex]
+pub fn Image::uv_at(Self, Double, Double) -> (Double, Double)
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Insets {
+  left : Double
+  right : Double
+  top : Double
+  bottom : Double
+}
+pub fn Insets::Insets(Double, Double, Double, Double) -> Self
+pub fn Insets::symmetric(Double, Double) -> Self
+pub fn Insets::uniform(Double) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Mask {
+  stencil : @arena.Handle[Node]
+  alpha_threshold : Double
+  inverted : Bool
+}
+pub fn Mask::Mask(@arena.Handle[Node], alpha_threshold? : Double, inverted? : Bool) -> Self
 
 pub struct Node {
   // private fields
@@ -66,16 +88,23 @@ pub fn NodeRef::alive(Self) -> Bool
 pub fn NodeRef::anchor(Self) -> @math.Vec2
 pub fn NodeRef::color(Self) -> @math.Color
 pub fn NodeRef::destroy(Self) -> Unit
+pub fn NodeRef::frames(Self) -> Array[Image]
+pub fn NodeRef::mask(Self) -> Mask?
 pub fn NodeRef::name(Self) -> String
 pub fn NodeRef::opacity(Self) -> Double
+pub fn NodeRef::parallax(Self) -> ParallaxOffset?
 pub fn NodeRef::pos(Self) -> @math.Vec2
 pub fn NodeRef::rotation(Self) -> Double
 pub fn NodeRef::scale(Self) -> @math.Vec2
 pub fn NodeRef::set_anchor(Self, @math.Vec2) -> Unit
 pub fn NodeRef::set_clip(Self, Bool) -> Unit
 pub fn NodeRef::set_color(Self, @math.Color) -> Unit
+pub fn NodeRef::set_frame(Self, Int32) -> Unit
+pub fn NodeRef::set_frames(Self, Array[Image]) -> Unit
+pub fn NodeRef::set_mask(Self, Mask?) -> Unit
 pub fn NodeRef::set_name(Self, String) -> Unit
 pub fn NodeRef::set_opacity(Self, Double) -> Unit
+pub fn NodeRef::set_parallax(Self, ParallaxOffset?) -> Unit
 pub fn NodeRef::set_pos(Self, @math.Vec2) -> Unit
 pub fn NodeRef::set_rotation(Self, Double) -> Unit
 pub fn NodeRef::set_scale(Self, @math.Vec2) -> Unit
@@ -91,6 +120,23 @@ pub fn NodeRef::visible(Self) -> Bool
 pub fn NodeRef::visual(Self) -> Visual
 pub fn NodeRef::z(Self) -> Int32
 pub impl @action.Target for NodeRef
+
+pub struct Parallax {
+  node : @arena.Handle[Node]
+  // private fields
+}
+pub fn Parallax::add(Self, @arena.Handle[Node], ratio? : @math.Vec2, offset? : @math.Vec2, z? : Int32) -> Unit
+pub fn Parallax::new(Scene, parent? : @arena.Handle[Node], pos? : @math.Vec2, z? : Int32, name? : String) -> Self
+pub fn Parallax::pos(Self) -> @math.Vec2
+pub fn Parallax::remove(Self, @arena.Handle[Node]) -> Unit
+pub fn Parallax::set_pos(Self, @math.Vec2) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParallaxOffset {
+  ratio : @math.Vec2
+  offset : @math.Vec2
+}
+pub fn ParallaxOffset::ParallaxOffset(ratio? : @math.Vec2, offset? : @math.Vec2) -> Self
 
 pub struct Scene {
   // private fields
@@ -127,6 +173,7 @@ pub(all) struct UpdateContext {
 pub(all) enum Visual {
   Empty
   Sprite(Image)
+  NineSlice(Image, Insets)
   Solid
   Custom(&Draw)
 }

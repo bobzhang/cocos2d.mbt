@@ -76,6 +76,9 @@ extern "c" fn cc_scissor(
 ) = "cc_scissor"
 
 ///|
+extern "c" fn cc_stencil(mode : Int32, level : Int32, alpha_threshold : Double) = "cc_stencil"
+
+///|
 extern "c" fn cc_draw(
   slot : Int32,
   blend : Int32,
