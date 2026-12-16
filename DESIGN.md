@@ -543,8 +543,8 @@ pub trait Host  { viewport(Self) -> Size; dpr(Self) -> Double; read(Self, String
 - **One API, two platforms.** `app/` picks the backend per target with `#cfg`-gated imports
   and target-gated files: `@app.open(title~, width~, height~)`, `@app.run_game`,
   `@app.fetch_text`, `@app.log`, and `@app.Gpu` (an alias of `@web.WebGpu` on js,
-  `@native.NativeGpu` on native, which have the same methods). All five demos build
-  unchanged for both (`supported_targets = "js+native"`).
+  `@native.NativeGpu` on native, which have the same methods). All seven demos build
+  unchanged for both (`supported_targets = "js+native"`). Additional demos: *Gem Swap* (atlas sprites, one async script per move, cascades & combos) and *Reef* (240-fish boids in one atlas draw call).
 - **`native/`**: sokol (vendored in `native/sokol/`, zlib license, commit 554816957a) on
   **Metal**, driven by `stub.m` — Objective-C because `sokol_app.h` must be on Apple
   platforms (the `.m` extension, since `moon` puts stub flags *after* the source file, so
@@ -642,7 +642,7 @@ cocos2d.mbt/
 5. ✅ BMFont + system-font labels, TexturePacker + runtime atlases, particles, Tiled maps,
    two more demos — 129 tests, all passing on every backend.
 6. ✅ `native/` (sokol + Metal + CoreText + ImageIO, macOS) and `app/` (one API for web
-   and desktop); all five demos run natively — 129 tests on every backend.
+   and desktop); all seven demos run natively — 129 tests on every backend.
 
 ## 12. Open questions
 

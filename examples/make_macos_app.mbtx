@@ -21,6 +21,8 @@ let titles : Map[String, String] = {
   "particle_lab": "Particle Lab",
   "tile_world": "Tile World",
   "web_demo": "Playground",
+  "gem_swap": "Gem Swap",
+  "reef": "Reef",
 }
 
 ///|
