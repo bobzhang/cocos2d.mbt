@@ -218,6 +218,9 @@ pub fn NodeRef::set_mask(self : NodeRef, mask : Mask?) -> Unit {
         scene.parent(old_id) == Some(self.id) {
         scene.node(old_id).set_visible(false)
       }
+      if old_stencil != Some(m.stencil) {
+        scene.node(m.stencil).set_visible(true)
+      }
       self.edit(n => n.mask = Some(m))
     }
   }

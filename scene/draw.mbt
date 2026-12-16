@@ -247,47 +247,43 @@ fn node_covers_stencil(
       size.height > 0.0 &&
       world.inverse() is Some(inv) &&
       @math.Rect(0, 0, size.width, size.height).contains(inv.apply(p))
-    Custom(d) =>
-      if size.width > 0.0 && size.height > 0.0 {
-        world.inverse() is Some(inv) &&
-        @math.Rect(0, 0, size.width, size.height).contains(inv.apply(p))
-      } else {
-        let cmds : Array[@render.DrawCmd] = []
-        let color = { ..n.color, a: alpha, }
-        d.draw({ world, parent, size, color, out: cmds, })
-        for cmd in cmds {
-          match cmd {
-            Quad(_, q) if q.length() == 4 => {
-              let v0 : @math.Vec2 = { x: q[0].x, y: q[0].y, }
-              let v1 : @math.Vec2 = { x: q[1].x, y: q[1].y, }
-              let v2 : @math.Vec2 = { x: q[2].x, y: q[2].y, }
-              let v3 : @math.Vec2 = { x: q[3].x, y: q[3].y, }
-              if point_in_tri(v0, v1, v2, p) || point_in_tri(v0, v2, v3, p) {
-                return true
-              }
+    Custom(d) => {
+      let cmds : Array[@render.DrawCmd] = []
+      let color = { ..n.color, a: alpha, }
+      d.draw({ world, parent, size, color, out: cmds, })
+      for cmd in cmds {
+        match cmd {
+          Quad(_, q) if q.length() == 4 => {
+            let v0 : @math.Vec2 = { x: q[0].x, y: q[0].y, }
+            let v1 : @math.Vec2 = { x: q[1].x, y: q[1].y, }
+            let v2 : @math.Vec2 = { x: q[2].x, y: q[2].y, }
+            let v3 : @math.Vec2 = { x: q[3].x, y: q[3].y, }
+            if point_in_tri(v0, v1, v2, p) || point_in_tri(v0, v2, v3, p) {
+              return true
             }
-            Triangles(_, vs, idx) =>
-              for k = 0; k + 2 < idx.length(); k = k + 3 {
-                let (i0, i1, i2) = (idx[k], idx[k + 1], idx[k + 2])
-                if i0 >= 0 &&
-                  i0 < vs.length() &&
-                  i1 >= 0 &&
-                  i1 < vs.length() &&
-                  i2 >= 0 &&
-                  i2 < vs.length() {
-                  let a : @math.Vec2 = { x: vs[i0].x, y: vs[i0].y, }
-                  let b : @math.Vec2 = { x: vs[i1].x, y: vs[i1].y, }
-                  let c : @math.Vec2 = { x: vs[i2].x, y: vs[i2].y, }
-                  if point_in_tri(a, b, c, p) {
-                    return true
-                  }
+          }
+          Triangles(_, vs, idx) =>
+            for k = 0; k + 2 < idx.length(); k = k + 3 {
+              let (i0, i1, i2) = (idx[k], idx[k + 1], idx[k + 2])
+              if i0 >= 0 &&
+                i0 < vs.length() &&
+                i1 >= 0 &&
+                i1 < vs.length() &&
+                i2 >= 0 &&
+                i2 < vs.length() {
+                let a : @math.Vec2 = { x: vs[i0].x, y: vs[i0].y, }
+                let b : @math.Vec2 = { x: vs[i1].x, y: vs[i1].y, }
+                let c : @math.Vec2 = { x: vs[i2].x, y: vs[i2].y, }
+                if point_in_tri(a, b, c, p) {
+                  return true
                 }
               }
-            _ => ()
-          }
+            }
+          _ => ()
         }
-        false
       }
+      false
+    }
   }
 }
 

@@ -185,6 +185,83 @@ test "reparenting stencil clears old mask; set_mask(None) hides old stencil" {
       #|["", "clipper", "other"]
     ),
   )
+  // Toggling mask back on restores stencil visibility (None -> Some(stencil)).
+  let _ = s.spawn(
+    parent=clipper,
+    visual=sprite(0, 80, 40),
+    anchor=@math.zero,
+    name="content",
+  )
+  let cam = @render.Camera2D(@math.Size(80, 40))
+  s.node(clipper).set_mask(Some(@scene.Mask(stencil)))
+  debug_inspect(s.node(stencil).visible(), content="true")
+  inspect(
+    s.render(cam).to_ascii(cols=8, rows=2),
+    content=(
+      #|AAAA....
+      #|AAAA....
+    ),
+  )
+  // Swapping stencils A -> B -> A hides displaced stencil and restores A when swapped back.
+  let stencil_b = s.spawn(
+    parent=clipper,
+    visual=Solid,
+    pos=v(40, 0),
+    size=@math.Size(40, 40),
+    name="stencil_b",
+  )
+  s.node(clipper).set_mask(Some(@scene.Mask(stencil_b)))
+  debug_inspect(
+    (s.node(stencil).visible(), s.node(stencil_b).visible()),
+    content="(false, true)",
+  )
+  inspect(
+    s.render(cam).to_ascii(cols=8, rows=2),
+    content=(
+      #|....AAAA
+      #|....AAAA
+    ),
+  )
+  s.node(clipper).set_mask(Some(@scene.Mask(stencil)))
+  debug_inspect(
+    (s.node(stencil).visible(), s.node(stencil_b).visible()),
+    content="(true, false)",
+  )
+  inspect(
+    s.render(cam).to_ascii(cols=8, rows=2),
+    content=(
+      #|AAAA....
+      #|AAAA....
+    ),
+  )
+}
+
+///|
+test "nodes_at tests exact geometry of Custom stencil with non-zero size" {
+  let s = @scene.Scene::new()
+  let clipper = s.spawn(name="clipper")
+  // Cross visual (from scene_test.mbt): 100×100 with thickness 20 (corners are empty).
+  let cross = s.spawn(
+    parent=clipper,
+    visual=Custom(Cross::{ thickness: 20, }),
+    size=@math.Size(100, 100),
+  )
+  s.node(clipper).set_mask(Some(@scene.Mask(cross)))
+  let _ = s.spawn(
+    parent=clipper,
+    visual=Solid,
+    size=@math.Size(100, 100),
+    name="target",
+  )
+  // Center (50, 50) is inside the cross -> hit.
+  debug_inspect(
+    names(s, s.nodes_at(v(50, 50))),
+    content=(
+      #|["target"]
+    ),
+  )
+  // Corner (10, 10) is inside cross's 100×100 size box, but outside its drawn bars -> not hit.
+  debug_inspect(names(s, s.nodes_at(v(10, 10))), content="[]")
 }
 
 ///|
