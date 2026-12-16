@@ -1,0 +1,5 @@
+import {
+  "dii/cocos2d/arena",
+  "moonbitlang/core/cmp",
+  "moonbitlang/core/math" @libm,
+}
