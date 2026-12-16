@@ -1,9 +1,9 @@
 import {
   "dii/cocos2d/math",
   "dii/cocos2d/render",
-  "dii/cocos2d/scene",
   "dii/cocos2d/director",
   "dii/cocos2d/app",
+  "dii/cocos2d/asset",
   "dii/cocos2d/particles",
   "dii/cocos2d/tilemap",
   "dii/cocos2d/examples/common",
