@@ -22,7 +22,7 @@ pkgtype(kind: "executable")
 options(
   link: {
     "native": {
-      "cc-link-flags": "-framework Cocoa -framework QuartzCore -framework Metal -framework MetalKit -framework CoreText -framework CoreGraphics -framework ImageIO -framework CoreFoundation",
+      "cc-link-flags": "-framework Cocoa -framework QuartzCore -framework Metal -framework MetalKit -framework CoreText -framework CoreGraphics -framework ImageIO -framework CoreFoundation -framework AudioToolbox",
     },
   },
 )

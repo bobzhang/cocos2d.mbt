@@ -1,5 +1,6 @@
 #cfg(target="js")
 import {
+  "dii/cocos2d/audio",
   "dii/cocos2d/math",
   "dii/cocos2d/director",
   "dii/cocos2d/scene",
@@ -8,6 +9,7 @@ import {
 
 #cfg(target="native")
 import {
+  "dii/cocos2d/audio",
   "dii/cocos2d/math",
   "dii/cocos2d/director",
   "dii/cocos2d/scene",
@@ -17,5 +19,10 @@ import {
 // One API, two backends: the browser (js) and the desktop (native).
 
 options(
-  targets: { "app_js.mbt": [ "js" ], "app_native.mbt": [ "native" ] },
+  targets: {
+    "app_js.mbt": [ "js" ],
+    "app_native.mbt": [ "native" ],
+    "audio_js.mbt": [ "js" ],
+    "audio_native.mbt": [ "native" ],
+  },
 )

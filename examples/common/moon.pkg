@@ -1,4 +1,5 @@
 import {
+  "dii/cocos2d/audio",
   "dii/cocos2d/math",
   "dii/cocos2d/scene",
   "moonbitlang/core/math" @libm,
