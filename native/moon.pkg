@@ -2,6 +2,7 @@
 import {
   "dii/cocos2d/math",
   "dii/cocos2d/arena",
+  "dii/cocos2d/audio",
   "dii/cocos2d/render",
   "dii/cocos2d/input",
   "dii/cocos2d/director",
@@ -13,11 +14,12 @@ import {
 }
 
 options(
-  "native-stub": [ "stub.m" ],
+  "native-stub": [ "stub.m", "audio.m" ],
   targets: {
     "ffi.mbt": [ "native" ],
     "gpu.mbt": [ "native" ],
     "keys.mbt": [ "native" ],
     "app.mbt": [ "native" ],
+    "audio.mbt": [ "native" ],
   },
 )
