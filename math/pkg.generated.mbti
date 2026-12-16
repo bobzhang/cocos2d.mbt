@@ -74,6 +74,16 @@ pub fn Rect::min_y(Self) -> Double
 pub fn Rect::union(Self, Self) -> Self
 
 #derive(Eq, Hash, @debug.Debug, @json.ToJson)
+pub(all) enum ResolutionPolicy {
+  ShowAll
+  NoBorder
+  FixedWidth
+  FixedHeight
+  ExactFit
+}
+pub fn ResolutionPolicy::fit(Self, Size, Size) -> ViewportFit
+
+#derive(Eq, Hash, @debug.Debug, @json.ToJson)
 pub(all) struct Size {
   width : Double
   height : Double
@@ -114,6 +124,14 @@ pub impl Add for Vec2
 pub impl Mul for Vec2
 pub impl Neg for Vec2
 pub impl Sub for Vec2
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ViewportFit {
+  scale : Vec2
+  visible : Size
+  clip : Size?
+  viewport_rect : Rect
+}
 
 // Type aliases
 

@@ -4,8 +4,11 @@
 pub(all) struct Camera2D {
   /// World point shown at the center of the viewport.
   center : @math.Vec2
-  /// Screen pixels per world unit.
+  /// Screen pixels per world unit horizontally (and vertically when `zoom_y == zoom`).
   zoom : Double
+  /// Screen pixels per world unit vertically (allows non-uniform scaling for
+  /// `ResolutionPolicy::ExactFit`; defaults to `zoom`).
+  zoom_y : Double
   /// Viewport size in screen pixels.
   viewport : @math.Size
 }
@@ -17,12 +20,13 @@ pub fn Camera2D::Camera2D(
   viewport : @math.Size,
   center? : @math.Vec2,
   zoom~ : Double = 1.0,
+  zoom_y? : Double,
 ) -> Camera2D {
   let center = center.unwrap_or({
     x: viewport.width / 2.0,
     y: viewport.height / 2.0,
   })
-  { center, zoom, viewport, }
+  { center, zoom, zoom_y: zoom_y.unwrap_or(zoom), viewport, }
 }
 
 ///|
@@ -30,7 +34,7 @@ pub fn Camera2D::Camera2D(
 pub fn Camera2D::view(self : Camera2D) -> @math.Affine {
   @math.Affine::scaling({
     x: 2.0 * self.zoom / self.viewport.width,
-    y: 2.0 * self.zoom / self.viewport.height,
+    y: 2.0 * self.zoom_y / self.viewport.height,
   }) *
   @math.Affine::translation(-self.center)
 }
@@ -41,7 +45,7 @@ pub fn Camera2D::view(self : Camera2D) -> @math.Affine {
 pub fn Camera2D::screen_to_world(self : Camera2D, p : @math.Vec2) -> @math.Vec2 {
   {
     x: self.center.x + (p.x - self.viewport.width / 2.0) / self.zoom,
-    y: self.center.y + (self.viewport.height / 2.0 - p.y) / self.zoom,
+    y: self.center.y + (self.viewport.height / 2.0 - p.y) / self.zoom_y,
   }
 }
 
@@ -49,6 +53,6 @@ pub fn Camera2D::screen_to_world(self : Camera2D, p : @math.Vec2) -> @math.Vec2 
 /// The world rectangle visible through the camera.
 pub fn Camera2D::visible_rect(self : Camera2D) -> @math.Rect {
   let w = self.viewport.width / self.zoom
-  let h = self.viewport.height / self.zoom
+  let h = self.viewport.height / self.zoom_y
   @math.Rect(self.center.x - w / 2.0, self.center.y - h / 2.0, w, h)
 }
