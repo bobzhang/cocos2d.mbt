@@ -371,7 +371,7 @@ fn inflate_block(
       if dist <= 0 || dist > out.length() {
         raise BadMap("deflate back-reference beyond output start")
       }
-      if out.length() + length > max_output {
+      if length > max_output - out.length() {
         raise BadMap("decompressed data exceeds limit")
       }
       for _ in 0..<length {
@@ -403,10 +403,10 @@ fn inflate_reader(
         if (len ^ nlen) != 0xFFFF {
           raise BadMap("invalid stored deflate block length")
         }
-        if out.length() + len > max_output {
+        if len > max_output - out.length() {
           raise BadMap("decompressed data exceeds limit")
         }
-        if reader.pos + len > reader.data.length() {
+        if len > reader.data.length() - reader.pos {
           raise BadMap("unexpected end of stored deflate block")
         }
         for _ in 0..<len {
@@ -516,14 +516,15 @@ fn inflate_gzip(
   let mut pos = 10
   // FEXTRA
   if (flg & 0x04) != 0 {
-    if pos + 2 > data.length() {
+    if data.length() - pos < 2 {
       raise BadMap("truncated gzip extra field")
     }
     let xlen = data[pos].to_int() | (data[pos + 1].to_int() << 8)
-    pos += 2 + xlen
-    if pos > data.length() {
+    pos += 2
+    if xlen > data.length() - pos {
       raise BadMap("truncated gzip extra field")
     }
+    pos += xlen
   }
   // FNAME
   if (flg & 0x08) != 0 {

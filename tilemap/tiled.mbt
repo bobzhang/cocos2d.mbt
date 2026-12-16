@@ -282,6 +282,12 @@ fn layer_of_json(o : Map[String, Json]) -> Layer? raise MapError {
       if width < 0 || height < 0 {
         raise BadMap("layer \"\{name}\": negative size \{width}x\{height}")
       }
+      // Guard against Int32 overflow in width * height * 4 (cap at 16M cells).
+      if width > 0 && height > 16 * 1024 * 1024 / width {
+        raise BadMap(
+          "layer \"\{name}\": dimensions \{width}x\{height} exceed limit",
+        )
+      }
       let encoding = str_of(o, "encoding")
       let data : Array[UInt32] = match encoding {
         "" | "csv" => {

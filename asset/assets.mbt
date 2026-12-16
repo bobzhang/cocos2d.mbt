@@ -277,11 +277,19 @@ pub fn Assets::register_texture(
   }
   let scopes : Map[Int32, Unit] = Map([])
   scopes[scope.id] = ()
+  let mut pending_waiters : Array[Waiter[TextureAsset]] = []
   match self.textures.get(norm) {
     Some(existing) => {
       // If a previous entry was already loaded and owned, don't leak it.
-      if existing.state is Loaded(old) && existing.owned && old.handle != handle {
-        self.loader.destroy_texture(old.handle)
+      match existing.state {
+        Loaded(old) =>
+          if existing.owned && old.handle != handle {
+            self.loader.destroy_texture(old.handle)
+          }
+        Loading(ws) => {
+          existing.cancelled = true
+          pending_waiters = ws
+        }
       }
       for sid, _ in existing.scopes {
         scopes[sid] = ()
@@ -290,6 +298,11 @@ pub fn Assets::register_texture(
     None => ()
   }
   self.textures[norm] = { state: Loaded(tex), scopes, owned, cancelled: false, }
+  for w in pending_waiters {
+    if w.scope_id < 0 || self.scopes_by_id.contains(w.scope_id) {
+      (w.on_done)(tex)
+    }
+  }
   tex
 }
 
