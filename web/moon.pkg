@@ -1,4 +1,4 @@
-#cfg(target="js")
+#cfg(any(target="js", target="wasm-gc"))
 import {
   "dii/cocos2d/math",
   "dii/cocos2d/arena",
@@ -10,23 +10,30 @@ import {
   "dii/cocos2d/text",
 }
 
-// Browser-only: every file is gated to the js backend, so packages that
+// Browser-only: every file is gated to js and/or wasm-gc, so packages that
 // pick a backend per target (like `app`) can import this one everywhere.
 
 options(
   targets: {
-    "app.mbt": [ "js" ],
-    "audio.mbt": [ "js" ],
+    "app.mbt": [ "js", "wasm-gc" ],
+    "audio.mbt": [ "js", "wasm-gc" ],
     "audio_ffi.mbt": [ "js" ],
+    "audio_wasmgc.mbt": [ "wasm-gc" ],
     "audio_wbtest.mbt": [ "js" ],
+    "callbacks_wasmgc.mbt": [ "wasm-gc" ],
     "ffi.mbt": [ "js" ],
-    "font.mbt": [ "js" ],
+    "ffi_wasmgc.mbt": [ "wasm-gc" ],
+    "font.mbt": [ "js", "wasm-gc" ],
     "font_ffi.mbt": [ "js" ],
-    "frames.mbt": [ "js" ],
-    "gpu.mbt": [ "js" ],
-    "input.mbt": [ "js" ],
+    "font_wasmgc.mbt": [ "wasm-gc" ],
+    "frames.mbt": [ "js", "wasm-gc" ],
+    "gpu.mbt": [ "js", "wasm-gc" ],
+    "input.mbt": [ "js", "wasm-gc" ],
     "input_ffi.mbt": [ "js" ],
-    "pack.mbt": [ "js" ],
-    "pack_wbtest.mbt": [ "js" ],
+    "input_wasmgc.mbt": [ "wasm-gc" ],
+    "mem_wasmgc.mbt": [ "wasm-gc" ],
+    "pack.mbt": [ "js", "wasm-gc" ],
+    "pack_wbtest.mbt": [ "js", "wasm-gc" ],
+    "wasmgc_wbtest.mbt": [ "wasm-gc" ],
   },
 )

@@ -11,7 +11,17 @@
 </head>
 <body>
   <canvas id="game"></canvas>
-  <!-- Build first: moon build --target js -->
-  <script src="/_build/js/debug/build/examples/reef/reef.js"></script>
+  <!-- Build first: moon build --target js (or --target wasm-gc and open with ?wasm) -->
+  <script>
+    if (new URLSearchParams(location.search).has("wasm")) {
+      import("../../web/host.js")
+        .then(({ runWasm }) => runWasm("/_build/wasm-gc/debug/build/examples/reef/reef.wasm"))
+        .catch((err) => console.error("cocos2d.mbt wasm-gc load failed:", err));
+    } else {
+      const s = document.createElement("script");
+      s.src = "/_build/js/debug/build/examples/reef/reef.js";
+      document.body.appendChild(s);
+    }
+  </script>
 </body>
 </html>

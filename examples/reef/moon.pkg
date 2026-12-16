@@ -13,7 +13,7 @@ import {
   "moonbitlang/core/random",
 }
 
-supported_targets = "js+native"
+supported_targets = "js+wasm-gc+native"
 
 pkgtype(kind: "executable")
 
@@ -23,6 +23,10 @@ options(
   link: {
     "native": {
       "cc-link-flags": "-framework Cocoa -framework QuartzCore -framework Metal -framework MetalKit -framework CoreText -framework CoreGraphics -framework ImageIO -framework CoreFoundation -framework AudioToolbox",
+    },
+    "wasm-gc": {
+      "import-memory": { "module": "cocos_host", "name": "memory" },
+      "use-js-builtin-string": true,
     },
   },
 )
