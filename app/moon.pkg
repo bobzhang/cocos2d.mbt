@@ -3,6 +3,7 @@ import {
   "dii/cocos2d/math",
   "dii/cocos2d/director",
   "dii/cocos2d/scene",
+  "dii/cocos2d/asset",
   "dii/cocos2d/web",
 }
 
@@ -11,11 +12,17 @@ import {
   "dii/cocos2d/math",
   "dii/cocos2d/director",
   "dii/cocos2d/scene",
+  "dii/cocos2d/asset",
   "dii/cocos2d/native",
 }
 
 // One API, two backends: the browser (js) and the desktop (native).
 
 options(
-  targets: { "app_js.mbt": [ "js" ], "app_native.mbt": [ "native" ] },
+  targets: {
+    "app_js.mbt": [ "js" ],
+    "app_native.mbt": [ "native" ],
+    "assets_js.mbt": [ "js" ],
+    "assets_native.mbt": [ "native" ],
+  },
 )

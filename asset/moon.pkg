@@ -1,0 +1,10 @@
+import {
+  "dii/cocos2d/math",
+  "dii/cocos2d/arena",
+  "dii/cocos2d/render",
+  "dii/cocos2d/scene",
+  "dii/cocos2d/atlas",
+  "dii/cocos2d/text",
+  "dii/cocos2d/tilemap",
+  "dii/cocos2d/director",
+}

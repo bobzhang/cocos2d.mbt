@@ -1,0 +1,122 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dii/cocos2d/asset"
+
+import {
+  "dii/cocos2d/arena",
+  "dii/cocos2d/atlas",
+  "dii/cocos2d/director",
+  "dii/cocos2d/math",
+  "dii/cocos2d/render",
+  "dii/cocos2d/scene",
+  "dii/cocos2d/text",
+  "dii/cocos2d/tilemap",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn classify_io_error(String, String) -> AssetError
+
+pub fn normalize_path(String) -> String
+
+pub fn resolve_path(String, String) -> String
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror AssetError {
+  NotFound(path~ : String)
+  Decode(path~ : String, reason~ : String)
+  InvalidAtlas(path~ : String, reason~ : String)
+  InvalidFont(path~ : String, reason~ : String)
+  InvalidTilemap(path~ : String, reason~ : String)
+  Unloaded(path~ : String)
+}
+pub impl Show for AssetError
+
+// Types and methods
+pub struct Assets {
+  // private fields
+}
+pub fn Assets::active_scopes(Self) -> Array[String]
+pub fn Assets::atlas(Self, String) -> AtlasAsset?
+pub fn Assets::errors(Self, Scope) -> Array[AssetError]
+pub fn Assets::first_error(Self, Scope) -> AssetError?
+pub fn Assets::font(Self, String) -> FontAsset?
+pub fn Assets::is_active(Self, Scope) -> Bool
+pub fn Assets::load_atlas(Self, String, scope~ : Scope) -> Load[AtlasAsset]
+pub fn Assets::load_font(Self, String, scope~ : Scope) -> Load[FontAsset]
+pub fn Assets::load_text(Self, String, scope~ : Scope) -> Load[String]
+pub fn Assets::load_texture(Self, String, scope~ : Scope) -> Load[TextureAsset]
+pub fn Assets::load_tilemap(Self, String, scope~ : Scope) -> Load[TileMapAsset]
+pub fn Assets::new(&AssetLoader) -> Self
+pub fn Assets::progress(Self, Scope) -> Double
+pub fn Assets::ready(Self, Scope) -> Bool
+pub fn Assets::register_texture(Self, String, @arena.Handle[@render.Texture], @math.Size, scope~ : Scope, owned? : Bool) -> TextureAsset
+pub fn Assets::scope(Self, String) -> Scope
+pub fn Assets::text(Self, String) -> String?
+pub fn Assets::texture(Self, String) -> TextureAsset?
+pub fn Assets::tilemap(Self, String) -> TileMapAsset?
+pub fn Assets::unload(Self, Scope) -> Unit
+pub async fn[E] Assets::wait_scope(Self, @director.Director[E], Scope) -> Unit
+
+pub struct AtlasAsset {
+  atlas : @atlas.Atlas
+  texture : TextureAsset
+}
+pub fn AtlasAsset::frame(Self, String) -> @atlas.SpriteFrame?
+pub fn AtlasAsset::image(Self, String, blend? : @render.Blend, filter? : @render.Filter) -> @scene.Image?
+pub fn AtlasAsset::images(Self, Array[String], blend? : @render.Blend, filter? : @render.Filter) -> Array[@scene.Image]
+
+pub struct FontAsset {
+  font : @text.Font
+  pages : Array[TextureAsset]
+}
+pub fn FontAsset::face(Self, scale? : Double) -> @text.FontFace
+
+pub struct Load[T] {
+  path : String
+  // private fields
+}
+pub fn[T] Load::error(Self[T]) -> AssetError?
+pub fn[T] Load::get(Self[T]) -> T?
+pub fn[T] Load::is_done(Self[T]) -> Bool
+pub fn[T] Load::is_pending(Self[T]) -> Bool
+pub fn[T] Load::is_ready(Self[T]) -> Bool
+pub fn[T] Load::on_complete(Self[T], (Result[T, AssetError]) -> Unit) -> Unit
+pub fn[T] Load::result(Self[T]) -> T raise AssetError
+pub fn[T] Load::state(Self[T]) -> LoadState[T]
+pub async fn[T, E] Load::wait(Self[T], @director.Director[E]) -> T
+
+pub(all) enum LoadState[T] {
+  Pending
+  Ready(T)
+  Failed(AssetError)
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct Scope {
+  name : String
+  // private fields
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TextureAsset {
+  handle : @arena.Handle[@render.Texture]
+  size : @math.Size
+}
+pub fn TextureAsset::image(Self, frame? : @math.Rect, rotated? : Bool, offset? : @math.Vec2, source_size? : @math.Size, flip_x? : Bool, flip_y? : Bool, blend? : @render.Blend, filter? : @render.Filter) -> @scene.Image
+
+pub struct TileMapAsset {
+  map : @tilemap.TileMap
+  textures : Array[TextureAsset]
+}
+pub fn TileMapAsset::spawn_layers(Self, @scene.Scene, parent? : @arena.Handle[@scene.Node], filter? : @render.Filter) -> Map[String, @arena.Handle[@scene.Node]]
+pub fn TileMapAsset::texture_handles(Self) -> Array[@arena.Handle[@render.Texture]]
+
+// Type aliases
+
+// Traits
+pub(open) trait AssetLoader {
+  fn load_text(Self, String, (String) -> Unit, (AssetError) -> Unit) -> Unit
+  fn load_texture(Self, String, (@arena.Handle[@render.Texture], @render.Texture) -> Unit, (AssetError) -> Unit) -> Unit
+  fn destroy_texture(Self, @arena.Handle[@render.Texture]) -> Unit
+}
