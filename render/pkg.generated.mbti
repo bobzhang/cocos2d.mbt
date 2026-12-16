@@ -10,6 +10,8 @@ import {
 // Values
 pub fn batch(ArrayView[DrawCmd], clear? : @math.Color, view? : @math.Affine) -> RenderPlan
 
+pub let max_mask_depth : Int32
+
 pub fn quad(@math.Affine, @math.Rect, uv? : @math.Rect, color? : UInt32) -> FixedArray[Vertex]
 
 pub fn quad_uv(@math.Affine, @math.Rect, FixedArray[(Double, Double)], color? : UInt32) -> FixedArray[Vertex]
@@ -46,6 +48,9 @@ pub(all) enum DrawCmd {
   Triangles(Material, Array[Vertex], Array[Int32])
   PushClip(@math.Rect)
   PopClip
+  BeginMask(alpha_threshold~ : Double, inverted~ : Bool)
+  UseMask
+  EndMask
 }
 
 #derive(Eq, Hash, @debug.Debug)
@@ -58,6 +63,7 @@ pub(all) enum Filter {
 pub(all) enum GpuOp {
   Draw(material~ : Material, first~ : Int32, count~ : Int32)
   SetClip(@math.Rect?)
+  SetStencil(StencilState)
 }
 
 #derive(Eq, Hash, @debug.Debug)
@@ -78,6 +84,14 @@ pub(all) struct RenderPlan {
 }
 pub fn RenderPlan::summary(Self) -> String
 pub fn RenderPlan::to_ascii(Self, cols? : Int32, rows? : Int32) -> String
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum StencilState {
+  Off
+  Write(level~ : Int32, alpha_threshold~ : Double)
+  Erase(level~ : Int32, alpha_threshold~ : Double)
+  Test(level~ : Int32)
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Texture {

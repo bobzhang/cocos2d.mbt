@@ -17,15 +17,15 @@ fn fish_pixels() -> Bytes {
     let eye_dx = x - 22.5
     let eye_dy = y - 5.5
     if eye_dx * eye_dx + eye_dy * eye_dy < 2.0 {
-      { r: 0.08, g: 0.1, b: 0.15, a: 1 }
+      { r: 0.08, g: 0.1, b: 0.15, a: 1, }
     } else if body <= 1.0 {
       // Lighter belly, darker back, a faint stripe.
       let shade = 0.75 + 0.25 * (y / 14.0)
       let stripe = if (x - 14.0).abs() < 1.2 { 0.8 } else { 1.0 }
       let s = shade * stripe
-      { r: s, g: s, b: s, a: ((1.0 - body) * 10.0).clamp(min=0.0, max=1.0) }
+      { r: s, g: s, b: s, a: ((1.0 - body) * 10.0).clamp(min=0.0, max=1.0), }
     } else if tail {
-      { r: 0.85, g: 0.85, b: 0.85, a: 0.95 }
+      { r: 0.85, g: 0.85, b: 0.85, a: 0.95, }
     } else {
       @math.transparent
     }
@@ -39,11 +39,11 @@ fn bubble_pixels() -> Bytes {
     let dx = u - 0.5
     let dy = v - 0.5
     let r = (dx * dx + dy * dy).sqrt() * 2.0
-    let ring = (1.0 - ((r - 0.82).abs() * 9.0)).clamp(min=0.0, max=1.0)
+    let ring = (1.0 - (r - 0.82).abs() * 9.0).clamp(min=0.0, max=1.0)
     let hx = u - 0.35
     let hy = v - 0.32
     let shine = (1.0 - (hx * hx + hy * hy).sqrt() * 9.0).clamp(min=0.0, max=1.0)
-    { r: 1, g: 1, b: 1, a: @cmp.maximum(ring * 0.8, shine) }
+    { r: 1, g: 1, b: 1, a: @cmp.maximum(ring * 0.8, shine), }
   })
 }
 
@@ -51,9 +51,9 @@ fn bubble_pixels() -> Bytes {
 /// A soft vertical beam of light (bright at the top).
 fn ray_pixels() -> Bytes {
   @common.rgba(16, 64, (u, v) => {
-    let across = 1.0 - ((u - 0.5).abs() * 2.0)
+    let across = 1.0 - (u - 0.5).abs() * 2.0
     let a = across * across * (1.0 - v) * 0.5
-    { r: 0.8, g: 0.95, b: 1.0, a }
+    { r: 0.8, g: 0.95, b: 1.0, a, }
   })
 }
 

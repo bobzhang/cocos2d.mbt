@@ -267,6 +267,12 @@ pub fn NativeGpu::submit(self : NativeGpu, plan : @render.RenderPlan) -> Unit {
         let (x, y, w, h) = @render.scissor_pixels(plan.view, r, buffer)
         cc_scissor(1, x, y, w, h)
       }
+      SetStencil(Off) => cc_stencil(0, 0, 0.0)
+      SetStencil(Write(level~, alpha_threshold~)) =>
+        cc_stencil(1, level, alpha_threshold)
+      SetStencil(Erase(level~, alpha_threshold~)) =>
+        cc_stencil(2, level, alpha_threshold)
+      SetStencil(Test(level~)) => cc_stencil(3, level, 0.0)
       Draw(material~, first~, count~) => {
         let slot = match material.texture {
           Some(h) if self.textures.contains(h) => h.index()

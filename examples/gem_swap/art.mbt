@@ -13,7 +13,7 @@ let gem_colors : Array[@math.Color] = [
 
 ///|
 /// Is (x, y) — centred, in -0.5..0.5, y down — inside gem shape `kind`?
-fn inside(kind : Int, x : Double, y : Double) -> Bool {
+fn inside(kind : Int32, x : Double, y : Double) -> Bool {
   match kind {
     0 => x * x + y * y < 0.42 * 0.42
     1 => x.abs() * 0.85 + y.abs() < 0.46
@@ -32,7 +32,7 @@ fn inside(kind : Int, x : Double, y : Double) -> Bool {
       let r = (x * x + y * y).sqrt()
       let a = @libm.atan2(-y, x) - @libm.PI / 2.0
       let sector = 2.0 * @libm.PI / 5.0
-      let t = ((a % sector + sector) % sector) / sector
+      let t = (a % sector + sector) % sector / sector
       let k = (t - 0.5).abs() * 2.0
       r < 0.22 + 0.26 * k * k
     }
@@ -40,7 +40,7 @@ fn inside(kind : Int, x : Double, y : Double) -> Bool {
 }
 
 ///|
-fn gem_pixels(kind : Int, size : Int) -> Bytes {
+fn gem_pixels(kind : Int32, size : Int32) -> Bytes {
   let base = gem_colors[kind]
   @common.rgba(size, size, (u, v) => {
     // Coverage from a 4×4 grid of samples inside this pixel.

@@ -3,7 +3,7 @@
 // single batch — the HUD shows the live draw-call count.
 
 ///|
-let design : @math.Size = { width: 480, height: 320 }
+let design : @math.Size = { width: 480, height: 320, }
 
 ///|
 type Game = @director.Director[Unit]
@@ -36,7 +36,7 @@ fn spawn_seaweed(
   d : Game,
   rng : @random.Rand,
   x : Double,
-  segments : Int,
+  segments : Int32,
   hue : Double,
 ) -> Unit {
   let s = d.scene
@@ -79,9 +79,9 @@ fn main {
   let s = d.scene
   let rng = @random.Rand()
   let (atlas, tex) = make_atlas(gpu)
-  let img = (name : String, blend : @render.Blend) => atlas
-    .image(tex, name, blend~)
-    .unwrap()
+  let img = (name : String, blend : @render.Blend) => {
+    atlas.image(tex, name, blend~).unwrap()
+  }
   let family = "ui-rounded, \"SF Pro Rounded\", system-ui, sans-serif"
   let small = gpu.system_font(family~, size=11, weight="600")
   let title = gpu.system_font(family~, size=18, weight="800")
@@ -208,31 +208,31 @@ fn main {
   // Input: the pointer is a predator; clicks drop food.
   let pointer : Ref[@math.Vec2?] = Ref(None)
   let foods : Array[Food] = []
-  let _ = d.input.on(Late(0), ev => match ev {
-    PointerHover(pos~, ..) | PointerMove(pos~, ..) => {
-      pointer.val = Some(pos)
-      Pass
+  let _ = d.input.on(Late(0), ev => {
+    match ev {
+      PointerHover(pos~, ..) | PointerMove(pos~, ..) => {
+        pointer.val = Some(pos)
+        Pass
+      }
+      PointerDown(pos~, ..) => {
+        pointer.val = Some(pos)
+        let node = s.spawn(
+          visual=Sprite(img("glow", Additive)),
+          pos~,
+          color=@math.Color::rgb8(255, 210, 120),
+          z=2,
+        )
+        s.node(node).set_scale(v(0.45, 0.45))
+        let _ = d.run(
+          node,
+          Forever(ScaleTo(v(0.6, 0.6), dur=0.4) + ScaleTo(v(0.4, 0.4), dur=0.4)),
+        )
+        foods.push({ node, pos, })
+        Consume
+      }
+      PointerUp(_) | PointerCancel(_) => Consume
+      _ => Pass
     }
-    PointerDown(pos~, ..) => {
-      pointer.val = Some(pos)
-      let node = s.spawn(
-        visual=Sprite(img("glow", Additive)),
-        pos~,
-        color=@math.Color::rgb8(255, 210, 120),
-        z=2,
-      )
-      s.node(node).set_scale(v(0.45, 0.45))
-      let _ = d.run(
-        node,
-        Forever(
-          ScaleTo(v(0.6, 0.6), dur=0.4) + ScaleTo(v(0.4, 0.4), dur=0.4),
-        ),
-      )
-      foods.push({ node, pos })
-      Consume
-    }
-    PointerUp(_) | PointerCancel(_) => Consume
-    _ => Pass
   })
 
   // The flocking loop.

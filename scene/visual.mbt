@@ -58,11 +58,68 @@ pub fn Image::Image(
 }
 
 ///|
+/// Cap insets (in source image pixels) for a `NineSlice` visual: the corners
+/// keep their pixel size, edges stretch along one axis, and the center
+/// stretches in both.
+#derive(Debug, Eq)
+pub(all) struct Insets {
+  left : Double
+  right : Double
+  top : Double
+  bottom : Double
+}
+
+///|
+pub fn Insets::Insets(
+  left : Double,
+  right : Double,
+  top : Double,
+  bottom : Double,
+) -> Insets {
+  { left, right, top, bottom, }
+}
+
+///|
+pub fn Insets::uniform(inset : Double) -> Insets {
+  { left: inset, right: inset, top: inset, bottom: inset, }
+}
+
+///|
+pub fn Insets::symmetric(horizontal : Double, vertical : Double) -> Insets {
+  { left: horizontal, right: horizontal, top: vertical, bottom: vertical, }
+}
+
+///|
+/// Stencil mask configuration for a node (cocos `ClippingNode`): the node and
+/// its children draw only where `stencil` covers pixels with alpha at least
+/// `alpha_threshold` (or *outside* the stencil when `inverted` is true).
+/// `alpha_threshold = 0.0` disables alpha testing so the full stencil geometry
+/// masks.
+#derive(Debug, Eq)
+pub(all) struct Mask {
+  stencil : NodeId
+  alpha_threshold : Double
+  inverted : Bool
+}
+
+///|
+pub fn Mask::Mask(
+  stencil : NodeId,
+  alpha_threshold~ : Double = 0.0,
+  inverted~ : Bool = false,
+) -> Mask {
+  { stencil, alpha_threshold, inverted, }
+}
+
+///|
 /// What a node draws. Engine-provided visuals are variants (exhaustively
 /// handled by the renderer); `Custom` is the escape hatch.
 pub(all) enum Visual {
   Empty
   Sprite(Image)
+  /// A 9-slice scalable image (cocos `Scale9Sprite`): corners keep their
+  /// pixel inset sizes while edges and center stretch to fill the node's size.
+  NineSlice(Image, Insets)
   /// A rectangle of the node's size filled with the node's color.
   Solid
   Custom(&Draw)
@@ -145,6 +202,23 @@ pub fn DrawContext::visible_local(self : DrawContext) -> @math.Rect? {
 ///|
 pub fn DrawContext::push(self : DrawContext, cmd : @render.DrawCmd) -> Unit {
   self.out.push(cmd)
+}
+
+///|
+/// A derived context sharing the same command buffer, with updated transform,
+/// size or color — useful for composite `Custom` visuals.
+pub fn DrawContext::sub(
+  self : DrawContext,
+  world? : @math.Affine,
+  size? : @math.Size,
+  color? : @math.Color,
+) -> DrawContext {
+  {
+    ..self,
+    world: world.unwrap_or(self.world),
+    size: size.unwrap_or(self.size),
+    color: color.unwrap_or(self.color),
+  }
 }
 
 ///|

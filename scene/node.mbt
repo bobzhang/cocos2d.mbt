@@ -12,8 +12,12 @@ pub struct Node {
   priv mut color : @math.Color
   priv mut visible : Bool
   priv mut clip : Bool
+  priv mut mask : Mask?
+  priv mut parallax : ParallaxOffset?
   priv mut name : String
   priv mut visual : Visual
+  priv mut frames : Array[Image]
+  priv mut current_frame : Int32?
 }
 
 ///|
@@ -45,8 +49,12 @@ fn new_node(order : Int64, visual : Visual) -> Node {
     color: @math.white,
     visible: true,
     clip: false,
+    mask: None,
+    parallax: None,
     name: "",
     visual,
+    frames: [],
+    current_frame: None,
   }
 }
 
@@ -98,6 +106,7 @@ pub fn Scene::spawn(
   let parent = parent.unwrap_or(self.root)
   let (default_size, default_anchor) : (@math.Size, @math.Vec2) = match visual {
     Sprite(s) => (s.source_size, { x: 0.5, y: 0.5, })
+    NineSlice(s, _) => (s.source_size, { x: 0.5, y: 0.5, })
     _ => ({ width: 0, height: 0, }, @math.zero)
   }
   let node = new_node(self.next_order, visual)
@@ -128,6 +137,9 @@ fn Scene::detach(self : Scene, id : NodeId) -> Unit {
   guard self.get(id) is Some(n) && n.parent is Some(pid) else { return }
   if self.get(pid) is Some(p) {
     p.children.retain(c => c != id)
+    if p.mask is Some(m) && m.stencil == id {
+      p.mask = None
+    }
   }
   n.parent = None
 }
@@ -240,12 +252,19 @@ pub fn Scene::find(self : Scene, path : String, from? : NodeId) -> NodeId? {
 ///|
 /// Node → world transform (walks up to the root).
 pub fn Scene::world_transform(self : Scene, id : NodeId) -> @math.Affine {
-  for cur = Some(id), m = @math.identity {
-    match cur.bind(c => self.get(c)) {
-      Some(n) => continue n.parent, n.transform.to_affine() * m
-      None => break m
+  fn go(cur : NodeId) -> @math.Affine {
+    match self.get(cur) {
+      None => @math.identity
+      Some(n) => {
+        let pw = match n.parent {
+          Some(p) => go(p)
+          None => @math.identity
+        }
+        node_world(pw, n)
+      }
     }
   }
+  go(id)
 }
 
 ///|
@@ -301,11 +320,11 @@ pub fn Scene::update(self : Scene, dt : Double) -> Unit {
         Some(p) => self.world_transform(p)
         None => @math.identity
       }
-      let own = self
-        .get(id)
-        .map(n => n.transform.to_affine())
-        .unwrap_or(@math.identity)
-      d.update({ dt, world: parent_world * own, parent: parent_world, })
+      let world = match self.get(id) {
+        Some(n) => node_world(parent_world, n)
+        None => parent_world
+      }
+      d.update({ dt, world, parent: parent_world, })
     }
   }
 }

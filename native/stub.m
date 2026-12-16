@@ -52,6 +52,7 @@ static struct {
 // GPU state.
 
 #define MAX_TEXTURES 4096
+#define MAX_STENCIL_DEPTH 32
 
 typedef struct {
   sg_image image;
@@ -63,6 +64,9 @@ static struct {
   int ready;
   sg_shader shader;
   sg_pipeline pipelines[4]; // by blend mode: normal, additive, multiply, opaque
+  sg_pipeline stencil_write[MAX_STENCIL_DEPTH];
+  sg_pipeline stencil_erase[MAX_STENCIL_DEPTH + 1];
+  sg_pipeline stencil_test[MAX_STENCIL_DEPTH + 1][4];
   sg_sampler samplers[2];   // linear, nearest
   texture_slot white;
   texture_slot textures[MAX_TEXTURES];
@@ -72,8 +76,12 @@ static struct {
   uint8_t *staging;
   size_t staging_cap;
   float view[12]; // mat3 as three padded float4 columns
+  float fs_params[4]; // alpha_threshold + padding
   // Current draw state, to skip redundant applies.
-  int cur_pipeline, cur_slot, cur_filter;
+  uint32_t cur_pip_id;
+  int cur_slot, cur_filter;
+  int stencil_mode, stencil_ref;
+  float alpha_threshold, cur_alpha_threshold;
   int in_pass;
   int clip_empty; // the active clip has no area: skip draws
   int frame_ready; // this frame's vertex and index data were written
@@ -101,47 +109,48 @@ static const char *shader_src =
     "  o.color = in.color;\n"
     "  return o;\n"
     "}\n"
-    "fragment float4 fs_main(vs_out in [[stage_in]], texture2d<float> tex "
-    "[[texture(0)]], sampler smp [[sampler(0)]]) {\n"
-    "  return tex.sample(smp, in.uv) * in.color;\n"
+    "struct fs_params { float alpha_threshold; float _pad0; float _pad1; float _pad2; };\n"
+    "fragment float4 fs_main(vs_out in [[stage_in]], constant fs_params& fp "
+    "[[buffer(0)]], texture2d<float> tex [[texture(0)]], sampler smp "
+    "[[sampler(0)]]) {\n"
+    "  float4 c = tex.sample(smp, in.uv) * in.color;\n"
+    "  if (fp.alpha_threshold > 0.0 && c.a < fp.alpha_threshold) {\n"
+    "    discard_fragment();\n"
+    "  }\n"
+    "  return c;\n"
     "}\n";
 
-static void make_pipelines(void) {
-  sg_shader_desc sd = {0};
-  sd.vertex_func.source = shader_src;
-  sd.vertex_func.entry = "vs_main";
-  sd.fragment_func.source = shader_src;
-  sd.fragment_func.entry = "fs_main";
-  sd.uniform_blocks[0].stage = SG_SHADERSTAGE_VERTEX;
-  sd.uniform_blocks[0].size = sizeof(gfx.view);
-  sd.uniform_blocks[0].msl_buffer_n = 0;
-  sd.views[0].texture.stage = SG_SHADERSTAGE_FRAGMENT;
-  sd.views[0].texture.image_type = SG_IMAGETYPE_2D;
-  sd.views[0].texture.sample_type = SG_IMAGESAMPLETYPE_FLOAT;
-  sd.views[0].texture.msl_texture_n = 0;
-  sd.samplers[0].stage = SG_SHADERSTAGE_FRAGMENT;
-  sd.samplers[0].sampler_type = SG_SAMPLERTYPE_FILTERING;
-  sd.samplers[0].msl_sampler_n = 0;
-  sd.texture_sampler_pairs[0].stage = SG_SHADERSTAGE_FRAGMENT;
-  sd.texture_sampler_pairs[0].view_slot = 0;
-  sd.texture_sampler_pairs[0].sampler_slot = 0;
-  sd.label = "cocos2d-sprite";
-  gfx.shader = sg_make_shader(&sd);
-
-  for (int blend = 0; blend < 4; blend++) {
-    sg_pipeline_desc pd = {0};
-    pd.shader = gfx.shader;
-    pd.layout.buffers[0].stride = 20;
-    pd.layout.attrs[0].format = SG_VERTEXFORMAT_FLOAT2;
-    pd.layout.attrs[0].offset = 0;
-    pd.layout.attrs[1].format = SG_VERTEXFORMAT_FLOAT2;
-    pd.layout.attrs[1].offset = 8;
-    pd.layout.attrs[2].format = SG_VERTEXFORMAT_UBYTE4N;
-    pd.layout.attrs[2].offset = 16;
-    pd.index_type = SG_INDEXTYPE_UINT32;
-    pd.primitive_type = SG_PRIMITIVETYPE_TRIANGLES;
-    pd.cull_mode = SG_CULLMODE_NONE;
-    pd.depth.pixel_format = SG_PIXELFORMAT_NONE;
+static sg_pipeline make_pipeline(int blend, int stencil_mode, int stencil_ref) {
+  sg_pipeline_desc pd = {0};
+  pd.shader = gfx.shader;
+  pd.layout.buffers[0].stride = 20;
+  pd.layout.attrs[0].format = SG_VERTEXFORMAT_FLOAT2;
+  pd.layout.attrs[0].offset = 0;
+  pd.layout.attrs[1].format = SG_VERTEXFORMAT_FLOAT2;
+  pd.layout.attrs[1].offset = 8;
+  pd.layout.attrs[2].format = SG_VERTEXFORMAT_UBYTE4N;
+  pd.layout.attrs[2].offset = 16;
+  pd.index_type = SG_INDEXTYPE_UINT32;
+  pd.primitive_type = SG_PRIMITIVETYPE_TRIANGLES;
+  pd.cull_mode = SG_CULLMODE_NONE;
+  pd.depth.pixel_format = SG_PIXELFORMAT_DEPTH_STENCIL;
+  pd.depth.compare = SG_COMPAREFUNC_ALWAYS;
+  pd.depth.write_enabled = false;
+  if (stencil_mode == 1 || stencil_mode == 2) {
+    // Stencil write/erase: color writes disabled, compare == ref, INCR or DECR.
+    pd.colors[0].write_mask = SG_COLORMASK_NONE;
+    pd.stencil.enabled = true;
+    pd.stencil.read_mask = 0xFF;
+    pd.stencil.write_mask = 0xFF;
+    pd.stencil.ref = (uint8_t)stencil_ref;
+    sg_stencil_op pass_op =
+        stencil_mode == 1 ? SG_STENCILOP_INCR_CLAMP : SG_STENCILOP_DECR_CLAMP;
+    pd.stencil.front.compare = SG_COMPAREFUNC_EQUAL;
+    pd.stencil.front.fail_op = SG_STENCILOP_KEEP;
+    pd.stencil.front.depth_fail_op = SG_STENCILOP_KEEP;
+    pd.stencil.front.pass_op = pass_op;
+    pd.stencil.back = pd.stencil.front;
+  } else {
     sg_blend_state *b = &pd.colors[0].blend;
     // Premultiplied alpha throughout (see render/types.mbt `Blend`).
     switch (blend) {
@@ -169,9 +178,82 @@ static void make_pipelines(void) {
       b->enabled = false;
       break;
     }
-    pd.label = "cocos2d-pipeline";
-    gfx.pipelines[blend] = sg_make_pipeline(&pd);
+    if (stencil_mode == 3) {
+      pd.stencil.enabled = true;
+      pd.stencil.read_mask = 0xFF;
+      pd.stencil.write_mask = 0x00;
+      pd.stencil.ref = (uint8_t)stencil_ref;
+      pd.stencil.front.compare = SG_COMPAREFUNC_EQUAL;
+      pd.stencil.front.fail_op = SG_STENCILOP_KEEP;
+      pd.stencil.front.depth_fail_op = SG_STENCILOP_KEEP;
+      pd.stencil.front.pass_op = SG_STENCILOP_KEEP;
+      pd.stencil.back = pd.stencil.front;
+    }
   }
+  pd.label = "cocos2d-pipeline";
+  return sg_make_pipeline(&pd);
+}
+
+static sg_pipeline get_pipeline(int blend, int stencil_mode, int stencil_ref) {
+  if (stencil_mode == 0) {
+    return gfx.pipelines[blend];
+  }
+  if (stencil_mode == 1) {
+    int r = stencil_ref < 0 ? 0
+            : (stencil_ref >= MAX_STENCIL_DEPTH ? MAX_STENCIL_DEPTH - 1 : stencil_ref);
+    if (gfx.stencil_write[r].id == SG_INVALID_ID) {
+      gfx.stencil_write[r] = make_pipeline(0, 1, r);
+    }
+    return gfx.stencil_write[r];
+  }
+  if (stencil_mode == 2) {
+    int r = stencil_ref < 0 ? 0
+            : (stencil_ref > MAX_STENCIL_DEPTH ? MAX_STENCIL_DEPTH : stencil_ref);
+    if (gfx.stencil_erase[r].id == SG_INVALID_ID) {
+      gfx.stencil_erase[r] = make_pipeline(0, 2, r);
+    }
+    return gfx.stencil_erase[r];
+  }
+  int r = stencil_ref < 0 ? 0
+          : (stencil_ref > MAX_STENCIL_DEPTH ? MAX_STENCIL_DEPTH : stencil_ref);
+  if (gfx.stencil_test[r][blend].id == SG_INVALID_ID) {
+    gfx.stencil_test[r][blend] = make_pipeline(blend, 3, r);
+  }
+  return gfx.stencil_test[r][blend];
+}
+
+static void make_pipelines(void) {
+  sg_shader_desc sd = {0};
+  sd.vertex_func.source = shader_src;
+  sd.vertex_func.entry = "vs_main";
+  sd.fragment_func.source = shader_src;
+  sd.fragment_func.entry = "fs_main";
+  sd.uniform_blocks[0].stage = SG_SHADERSTAGE_VERTEX;
+  sd.uniform_blocks[0].size = sizeof(gfx.view);
+  sd.uniform_blocks[0].msl_buffer_n = 0;
+  sd.uniform_blocks[1].stage = SG_SHADERSTAGE_FRAGMENT;
+  sd.uniform_blocks[1].size = sizeof(gfx.fs_params);
+  sd.uniform_blocks[1].msl_buffer_n = 0;
+  sd.views[0].texture.stage = SG_SHADERSTAGE_FRAGMENT;
+  sd.views[0].texture.image_type = SG_IMAGETYPE_2D;
+  sd.views[0].texture.sample_type = SG_IMAGESAMPLETYPE_FLOAT;
+  sd.views[0].texture.msl_texture_n = 0;
+  sd.samplers[0].stage = SG_SHADERSTAGE_FRAGMENT;
+  sd.samplers[0].sampler_type = SG_SAMPLERTYPE_FILTERING;
+  sd.samplers[0].msl_sampler_n = 0;
+  sd.texture_sampler_pairs[0].stage = SG_SHADERSTAGE_FRAGMENT;
+  sd.texture_sampler_pairs[0].view_slot = 0;
+  sd.texture_sampler_pairs[0].sampler_slot = 0;
+  sd.label = "cocos2d-sprite";
+  gfx.shader = sg_make_shader(&sd);
+
+  for (int blend = 0; blend < 4; blend++) {
+    gfx.pipelines[blend] = make_pipeline(blend, 0, 0);
+  }
+  // Pre-warm depth-1 stencil pipelines to avoid first-use hitches.
+  gfx.stencil_write[0] = make_pipeline(0, 1, 0);
+  gfx.stencil_erase[1] = make_pipeline(0, 2, 1);
+  gfx.stencil_test[1][0] = make_pipeline(0, 3, 1);
 
   for (int f = 0; f < 2; f++) {
     sg_sampler_desc smp = {0};
@@ -239,6 +321,7 @@ static void app_init(void) {
   // One image + one view per texture slot (sokol's defaults are 128/256).
   desc.image_pool_size = MAX_TEXTURES + 8;
   desc.view_pool_size = MAX_TEXTURES + 8;
+  desc.pipeline_pool_size = 256;
   desc.logger.func = slog_func;
   sg_setup(&desc);
   make_pipelines();
@@ -393,7 +476,7 @@ MOONBIT_FFI_EXPORT void cc_run(int32_t width, int32_t height,
   desc.width = width;
   desc.height = height;
   desc.high_dpi = true;
-  desc.depth_format = SAPP_PIXELFORMAT_NONE;
+  desc.depth_format = SAPP_PIXELFORMAT_DEPTH_STENCIL;
   desc.window_title = (const char *)title; // borrowed: copied by sokol
   desc.logger.func = slog_func;
   sapp_run(&desc);
@@ -507,11 +590,19 @@ MOONBIT_FFI_EXPORT void cc_begin(double r, double g, double b, double *view,
   sg_pass pass = {0};
   pass.action.colors[0].load_action = SG_LOADACTION_CLEAR;
   pass.action.colors[0].clear_value = (sg_color){(float)r, (float)g, (float)b, 1.0f};
+  pass.action.depth.load_action = SG_LOADACTION_DONTCARE;
+  pass.action.stencil.load_action = SG_LOADACTION_CLEAR;
+  pass.action.stencil.clear_value = 0;
   pass.swapchain = sglue_swapchain();
   sg_begin_pass(&pass);
   gfx.in_pass = 1;
   gfx.clip_empty = 0;
-  gfx.cur_pipeline = gfx.cur_slot = gfx.cur_filter = -1;
+  gfx.cur_pip_id = SG_INVALID_ID;
+  gfx.cur_slot = gfx.cur_filter = -1;
+  gfx.stencil_mode = 0;
+  gfx.stencil_ref = 0;
+  gfx.alpha_threshold = 0.0f;
+  gfx.cur_alpha_threshold = -1.0f;
 }
 
 MOONBIT_FFI_EXPORT void cc_scissor(int32_t on, int32_t x, int32_t y, int32_t w,
@@ -529,6 +620,18 @@ MOONBIT_FFI_EXPORT void cc_scissor(int32_t on, int32_t x, int32_t y, int32_t w,
     sg_apply_scissor_rect(0, 0, sapp_width(), sapp_height(), false);
 }
 
+MOONBIT_FFI_EXPORT void cc_stencil(int32_t mode, int32_t level,
+                                   double alpha_threshold) {
+  if (!gfx.in_pass)
+    return;
+  gfx.stencil_mode = (mode >= 0 && mode <= 3) ? mode : 0;
+  gfx.stencil_ref = level < 0 ? 0
+                    : (level > MAX_STENCIL_DEPTH ? MAX_STENCIL_DEPTH : level);
+  gfx.alpha_threshold =
+      (gfx.stencil_mode == 1 || gfx.stencil_mode == 2) ? (float)alpha_threshold
+                                                       : 0.0f;
+}
+
 // `slot < 0` draws with a 1×1 white texture (vertex colors only).
 MOONBIT_FFI_EXPORT void cc_draw(int32_t slot, int32_t blend, int32_t filter,
                                 int32_t first, int32_t count) {
@@ -538,13 +641,23 @@ MOONBIT_FFI_EXPORT void cc_draw(int32_t slot, int32_t blend, int32_t filter,
     blend = 0;
   if (filter < 0 || filter > 1)
     filter = 0;
+  sg_pipeline pip = get_pipeline(blend, gfx.stencil_mode, gfx.stencil_ref);
+  if (pip.id == SG_INVALID_ID)
+    return;
   int rebind = 0;
-  if (blend != gfx.cur_pipeline) {
+  if (pip.id != gfx.cur_pip_id) {
     // Applying a pipeline resets bindings and uniforms.
-    sg_apply_pipeline(gfx.pipelines[blend]);
+    sg_apply_pipeline(pip);
     sg_apply_uniforms(0, &(sg_range){gfx.view, sizeof(gfx.view)});
-    gfx.cur_pipeline = blend;
+    gfx.fs_params[0] = gfx.alpha_threshold;
+    sg_apply_uniforms(1, &(sg_range){gfx.fs_params, sizeof(gfx.fs_params)});
+    gfx.cur_pip_id = pip.id;
+    gfx.cur_alpha_threshold = gfx.alpha_threshold;
     rebind = 1;
+  } else if (gfx.alpha_threshold != gfx.cur_alpha_threshold) {
+    gfx.fs_params[0] = gfx.alpha_threshold;
+    sg_apply_uniforms(1, &(sg_range){gfx.fs_params, sizeof(gfx.fs_params)});
+    gfx.cur_alpha_threshold = gfx.alpha_threshold;
   }
   int live = slot >= 0 && slot < MAX_TEXTURES && gfx.textures[slot].live;
   int key = live ? slot : -1;

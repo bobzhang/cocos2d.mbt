@@ -8,6 +8,7 @@ import {
 }
 
 // Values
+pub fn[E] animate(Int32, dur~ : Double, start? : Int32) -> Action[E]
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -31,6 +32,7 @@ pub(all) enum Action[E] {
   ScaleTo(@math.Vec2, dur~ : Double)
   FadeTo(Double, dur~ : Double)
   TintTo(@math.Color, dur~ : Double)
+  Animate(Array[Int32], dur~ : Double)
   Seq(Array[Action[E]])
   Par(Array[Action[E]])
   Repeat(Action[E], Int32)
@@ -91,8 +93,9 @@ pub(all) struct Props {
   mut color : @math.Color
   mut visible : Bool
   mut removed : Bool
+  mut frame : Int32
 }
-pub fn Props::Props(pos? : @math.Vec2, rotation? : Double, scale? : @math.Vec2, opacity? : Double, color? : @math.Color, visible? : Bool) -> Self
+pub fn Props::Props(pos? : @math.Vec2, rotation? : Double, scale? : @math.Vec2, opacity? : Double, color? : @math.Color, visible? : Bool, frame? : Int32) -> Self
 pub fn Props::copy(Self) -> Self
 pub impl Target for Props
 
@@ -119,4 +122,6 @@ pub(open) trait Target {
   fn set_color(Self, @math.Color) -> Unit
   fn set_visible(Self, Bool) -> Unit
   fn remove_self(Self) -> Unit
+  fn frame(Self) -> Int32? = _
+  fn set_frame(Self, Int32) -> Unit = _
 }

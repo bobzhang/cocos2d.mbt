@@ -124,6 +124,12 @@ pub fn WebGpu::submit(self : WebGpu, plan : @render.RenderPlan) -> Unit {
         let s = @render.scissor_pixels(plan.view, r, buffer_size)
         gl_scissor(self.gl, true, s.0, s.1, s.2, s.3)
       }
+      SetStencil(Off) => gl_stencil(self.gl, 0, 0, 0.0)
+      SetStencil(Write(level~, alpha_threshold~)) =>
+        gl_stencil(self.gl, 1, level, alpha_threshold)
+      SetStencil(Erase(level~, alpha_threshold~)) =>
+        gl_stencil(self.gl, 2, level, alpha_threshold)
+      SetStencil(Test(level~)) => gl_stencil(self.gl, 3, level, 0.0)
       Draw(material~, first~, count~) => {
         let slot = match material.texture {
           Some(h) if self.textures.contains(h) => h.index()

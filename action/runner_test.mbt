@@ -26,7 +26,8 @@ fn same(a : @action.Props, b : @action.Props) -> Bool {
   (a.rotation - b.rotation).abs() < 1.0e-6 &&
   (a.opacity - b.opacity).abs() < 1.0e-6 &&
   a.visible == b.visible &&
-  a.removed == b.removed
+  a.removed == b.removed &&
+  a.frame == b.frame
 }
 
 ///|

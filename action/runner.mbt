@@ -102,7 +102,8 @@ fn[E] is_seekable(a : Action[E]) -> Bool {
     | ScaleBy(_, ..)
     | ScaleTo(_, ..)
     | FadeTo(_, ..)
-    | TintTo(_, ..) => true
+    | TintTo(_, ..)
+    | Animate(_, ..) => true
     Place(_) | SetVisible(_) | RemoveSelf | Emit(_) => false
     Repeat(_, _) | Forever(_) => false
     Seq(xs) | Par(xs) => xs.iter().all(is_seekable)
@@ -123,7 +124,8 @@ fn[E] Cursor::new(a : Action[E]) -> Cursor[E] {
     | ScaleBy(_, ..)
     | ScaleTo(_, ..)
     | FadeTo(_, ..)
-    | TintTo(_, ..) =>
+    | TintTo(_, ..)
+    | Animate(_, ..) =>
       Leaf({
         recipe: a,
         dur: finite_or_zero(a.duration()),
@@ -251,6 +253,24 @@ fn[E] make_apply(a : Action[E], t : &Target) -> (Double) -> Unit {
         })
       }
     }
+    Animate(frames, ..) => {
+      let start = t.frame()
+      let n = frames.length()
+      p => {
+        if p < 0.0 {
+          if start is Some(f) {
+            t.set_frame(f)
+          } else if n > 0 {
+            t.set_frame(frames[0])
+          }
+        } else if n > 0 {
+          let idx = @libm.floor(p * n.to_double() + 1.0e-9)
+            .to_int()
+            .clamp(min=0, max=n - 1)
+          t.set_frame(frames[idx])
+        }
+      }
+    }
     _ => _ => ()
   }
 }
@@ -263,6 +283,35 @@ fn[E] fire(a : Action[E], t : &Target, out : Array[E]) -> Unit {
     RemoveSelf => t.remove_self()
     Emit(e) => out.push(e)
     _ => ()
+  }
+}
+
+///|
+/// Rewind a previously entered seekable cursor back to before its start:
+/// delta tweens undo to progress `0.0`, and `Animate` restores the frame it
+/// captured before starting (`p = -1.0`).
+fn[E] Cursor::reset(self : Cursor[E], t : &Target) -> Unit {
+  match self {
+    Leaf(s) =>
+      if s.apply is Some(apply) {
+        match s.recipe {
+          Animate(_, ..) => apply(-1.0)
+          _ => apply(0.0)
+        }
+      }
+    Seq(s) =>
+      for i = s.cursors.length() - 1; i >= 0; i = i - 1 {
+        if s.cursors[i] is Some(c) {
+          c.reset(t)
+        }
+      }
+    Par(s) =>
+      for c in s.cursors {
+        c.reset(t)
+      }
+    Eased(s) => s.inner.reset(t)
+    Speed(_, inner) => inner.reset(t)
+    Instant(_) | Loop(_) | Through(_) => ()
   }
 }
 
@@ -282,6 +331,8 @@ fn[E] Cursor::seek(self : Cursor[E], time : Double, t : &Target) -> Unit {
       let p = if s.dur == 0.0 {
         if time >= 0.0 {
           1.0
+        } else if s.recipe is Animate(_, ..) {
+          -1.0
         } else {
           0.0
         }
@@ -292,13 +343,33 @@ fn[E] Cursor::seek(self : Cursor[E], time : Double, t : &Target) -> Unit {
     }
     Seq(s) => {
       let n = s.recipes.length()
-      for i in 0..<n {
+      if n == 0 {
+        return
+      }
+      // Find the furthest child reached at `time` (at least child 0 so
+      // undershoot goes to the first child).
+      let mut last_active = 0
+      for i in 1..<n {
+        if time >= s.starts[i] {
+          last_active = i
+        } else {
+          break
+        }
+      }
+      // Rewind any previously entered future children back before their start
+      // so their deltas are undone and `Animate` restores its pre-start frame
+      // before active/earlier tweens re-apply their values at `time`.
+      for i = n - 1; i > last_active; i = i - 1 {
+        if s.cursors[i] is Some(c) {
+          c.reset(t)
+        }
+      }
+      for i in 0..<=last_active {
         let lt = time - s.starts[i]
         let lo = if i == 0 { -@double.infinity } else { 0.0 }
         let hi = if i == n - 1 { @double.infinity } else { s.durs[i] }
         let c = match s.cursors[i] {
           Some(c) => c
-          None if lt < 0.0 && i > 0 => break // not reached yet
           None => {
             let c = Cursor::new(s.recipes[i])
             s.cursors[i] = Some(c)
