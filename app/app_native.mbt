@@ -19,10 +19,11 @@ pub fn[E] run_game(
   gpu : Gpu,
   director : @director.Director[E],
   design~ : @math.Size,
+  policy~ : @math.ResolutionPolicy = ShowAll,
   clear~ : @math.Color = @math.black,
   on_frame? : (Array[(@scene.NodeId, E)]) -> Unit,
 ) -> Unit {
-  @native.run_game(gpu, director, design~, clear~, on_frame?)
+  @native.run_game(gpu, director, design~, policy~, clear~, on_frame?)
 }
 
 ///|

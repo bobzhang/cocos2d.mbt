@@ -7,7 +7,6 @@ import {
   "dii/cocos2d/director",
   "dii/cocos2d/scene",
   "dii/cocos2d/text",
-  "moonbitlang/core/cmp",
 }
 
 // Browser-only: every file is gated to the js backend, so packages that
