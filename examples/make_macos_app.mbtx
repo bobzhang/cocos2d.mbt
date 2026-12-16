@@ -23,6 +23,8 @@ let titles : Map[String, String] = {
   "web_demo": "Playground",
   "gem_swap": "Gem Swap",
   "reef": "Reef",
+  "scenes": "Scenes",
+  "widgets": "Widgets",
 }
 
 ///|
@@ -47,18 +49,20 @@ fn xml_escape(s : String) -> String {
 ///|
 fn plist(id : String, title : String, exe : String) -> String {
   let title = xml_escape(title)
-  $|<?xml version="1.0" encoding="UTF-8"?>
-  $|<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-  $|<plist version="1.0">
-  $|<dict>
-  $|  <key>CFBundleIdentifier</key><string>dev.cocos2dmbt.\{id}</string>
-  $|  <key>CFBundleName</key><string>\{title}</string>
-  $|  <key>CFBundleExecutable</key><string>\{exe}</string>
-  $|  <key>CFBundlePackageType</key><string>APPL</string>
-  $|  <key>NSHighResolutionCapable</key><true/>
-  $|</dict>
-  $|</plist>
-  $|
+  (
+    $|<?xml version="1.0" encoding="UTF-8"?>
+    $|<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+    $|<plist version="1.0">
+    $|<dict>
+    $|  <key>CFBundleIdentifier</key><string>dev.cocos2dmbt.\{id}</string>
+    $|  <key>CFBundleName</key><string>\{title}</string>
+    $|  <key>CFBundleExecutable</key><string>\{exe}</string>
+    $|  <key>CFBundlePackageType</key><string>APPL</string>
+    $|  <key>NSHighResolutionCapable</key><true/>
+    $|</dict>
+    $|</plist>
+    $|
+  )
 }
 
 ///|

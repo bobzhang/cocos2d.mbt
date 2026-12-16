@@ -14,15 +14,32 @@
     h1 { font-size: 2rem; margin: 0 0 4px; letter-spacing: 0.02em; }
     p.lead { margin: 0 0 32px; color: #b4afd0; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
-    a.card {
-      display: block; padding: 20px; border-radius: 14px; text-decoration: none; color: inherit;
+    .card {
+      position: relative; display: flex; flex-direction: column;
+      padding: 20px; border-radius: 14px; color: inherit;
       background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1);
       transition: transform 0.15s ease, background 0.15s ease;
     }
-    a.card:hover { transform: translateY(-3px); background: rgba(255, 255, 255, 0.09); }
-    .card h2 { margin: 0 0 6px; font-size: 1.2rem; }
+    .card:hover { transform: translateY(-3px); background: rgba(255, 255, 255, 0.09); }
+    .card-head {
+      display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+      margin: 0 0 6px;
+    }
+    .card h2 { margin: 0; font-size: 1.2rem; }
+    .card h2 a { color: inherit; text-decoration: none; }
+    .card h2 a::after { content: ""; position: absolute; inset: 0; border-radius: 14px; }
+    .card a.wasm {
+      position: relative; z-index: 1; flex-shrink: 0;
+      padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 600;
+      letter-spacing: 0.02em; text-decoration: none; color: #c7bef7;
+      background: rgba(155, 138, 255, 0.14); border: 1px solid rgba(155, 138, 255, 0.32);
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    .card a.wasm:hover {
+      color: #fff; background: rgba(155, 138, 255, 0.32); border-color: rgba(190, 178, 255, 0.6);
+    }
     .card p { margin: 0 0 10px; color: #c9c5e2; font-size: 0.95rem; }
-    .card .shows { font-size: 0.8rem; color: #8f89b5; }
+    .card .shows { margin-top: auto; font-size: 0.8rem; color: #8f89b5; }
     code { font-size: 0.9em; }
     footer { margin-top: 36px; color: #8f89b5; font-size: 0.85rem; }
   </style>
@@ -30,45 +47,82 @@
 <body>
   <main>
     <h1>cocos2d.mbt</h1>
-    <p class="lead">A cocos2d-style 2D engine written in MoonBit, running in your browser with WebGL2. Seven demos, no image or font files except one PNG and one map.</p>
+    <p class="lead">A cocos2d-style 2D engine written in MoonBit, running in your browser with WebGL2 &amp; WebAudio. Nine demos, no external font files and only two PNGs and one Tiled map.</p>
     <div class="grid">
-      <a class="card" href="gem_swap/index.html">
-        <h2>Gem Swap</h2>
-        <p>Swap neighbouring gems to line up three or more — drag a gem toward a neighbour, or tap one and then the other.</p>
-        <div class="shows">Atlas sprites · one async script per move · cascades &amp; combos · particles · system-font labels</div>
-      </a>
-      <a class="card" href="reef/index.html">
-        <h2>Reef</h2>
+      <div class="card">
+        <div class="card-head">
+          <h2><a href="gem_swap/index.html">Gem Swap</a></h2>
+          <a class="wasm" href="gem_swap/index.html?wasm" title="Run WasmGC build">WasmGC</a>
+        </div>
+        <p>Swap neighbouring gems to line up three or more — drag a gem toward a neighbour, or tap one and then the other. <b>M</b> mutes audio.</p>
+        <div class="shows">Atlas sprites · one async script per move · cascades &amp; combos · particles · procedural SFX</div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2><a href="reef/index.html">Reef</a></h2>
+          <a class="wasm" href="reef/index.html?wasm" title="Run WasmGC build">WasmGC</a>
+        </div>
         <p>A school of 240 fish. Move the pointer to scare them; click to drop food.</p>
         <div class="shows">Boids · one atlas texture = one draw call (live HUD) · particles</div>
-      </a>
-      <a class="card" href="star_catcher/index.html">
-        <h2>Star Catcher</h2>
-        <p>Catch falling stars with the basket — arrow keys, or drag. Three misses and it's over.</p>
-        <div class="shows">Game state as enums · a script per star · input polling · screen shake</div>
-      </a>
-      <a class="card" href="tile_world/index.html">
-        <h2>Tile World</h2>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2><a href="star_catcher/index.html">Star Catcher</a></h2>
+          <a class="wasm" href="star_catcher/index.html?wasm" title="Run WasmGC build">WasmGC</a>
+        </div>
+        <p>Catch falling stars with the basket — arrow keys, or drag. Three misses and it's over. <b>M</b> mutes audio.</p>
+        <div class="shows">Game state as enums · a script per star · input polling · screen shake · procedural SFX</div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2><a href="tile_world/index.html">Tile World</a></h2>
+          <a class="wasm" href="tile_world/index.html?wasm" title="Run WasmGC build">WasmGC</a>
+        </div>
         <p>Explore Gem Island and collect the gems — arrows / WASD, or tap and hold.</p>
-        <div class="shows">Tiled map (JSON) · tile properties for collision · object layer · scrolling · fireflies</div>
-      </a>
-      <a class="card" href="particle_lab/index.html">
-        <h2>Particle Lab</h2>
+        <div class="shows">Scoped assets · Tiled map (JSON) · animated tiles · viewport culling · object layer · fireflies</div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2><a href="scenes/index.html">Scenes &amp; Runtime</a></h2>
+          <a class="wasm" href="scenes/index.html?wasm" title="Run WasmGC build">WasmGC</a>
+        </div>
+        <p>Navigate title, menu, stages and a pause overlay. Switch transitions and resolution policies live.</p>
+        <div class="shows">Scene stack · Fade / CrossFade / Slide transitions · &amp;Behavior · 60 Hz fixed step · ResolutionPolicy</div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2><a href="widgets/index.html">Widgets</a></h2>
+          <a class="wasm" href="widgets/index.html?wasm" title="Run WasmGC build">WasmGC</a>
+        </div>
+        <p>Interactive buttons, linear and radial progress bars, stencil-masked spotlight and avatar, sprite animation and parallax.</p>
+        <div class="shows">NineSlice · ui::Button &amp; ProgressBar · stencil masks (alpha &amp; inverted) · Animate · Parallax</div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2><a href="particle_lab/index.html">Particle Lab</a></h2>
+          <a class="wasm" href="particle_lab/index.html?wasm" title="Run WasmGC build">WasmGC</a>
+        </div>
         <p>Fire, smoke, fountain, galaxy, snow and sparkles. Drag to move the emitter, 1–6 to switch.</p>
         <div class="shows">Particle emitters as data · world vs local space · system-font labels</div>
-      </a>
-      <a class="card" href="fireworks/index.html">
-        <h2>Fireworks</h2>
-        <p>Tap anywhere to launch a rocket. Peonies, rings and willows over a city skyline.</p>
-        <div class="shows">Async scripts on the game clock · additive glow · stacked relative moves</div>
-      </a>
-      <a class="card" href="web_demo/index.html">
-        <h2>Playground</h2>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2><a href="fireworks/index.html">Fireworks</a></h2>
+          <a class="wasm" href="fireworks/index.html?wasm" title="Run WasmGC build">WasmGC</a>
+        </div>
+        <p>Tap anywhere to launch a rocket. Peonies, rings and willows over a city skyline. <b>M</b> mutes audio.</p>
+        <div class="shows">Async scripts on the game clock · additive glow · stacked relative moves · procedural SFX</div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2><a href="web_demo/index.html">Playground</a></h2>
+          <a class="wasm" href="web_demo/index.html?wasm" title="Run WasmGC build">WasmGC</a>
+        </div>
         <p>Tap the balls, drag the moon. <b>P</b> pauses, <b>1 2 3</b> change game speed.</p>
         <div class="shows">Actions &amp; easing · pointer claims · clipping · PNG loading · pause &amp; time scale</div>
-      </a>
+      </div>
     </div>
-    <footer>Build with <code>moon build --target js</code>, then serve the repository root.</footer>
+    <footer>Build with <code>moon build --target js</code> (and optionally <code>moon build --target wasm-gc</code> for the WasmGC links), then serve the repository root.</footer>
   </main>
 </body>
 </html>
