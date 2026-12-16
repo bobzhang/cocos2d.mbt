@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "dii/cocos2d/math"
+package "bobzhang/cocos2d/math"
 
 import {
   "moonbitlang/core/debug",

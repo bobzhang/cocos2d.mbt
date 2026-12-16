@@ -1,12 +1,12 @@
 import {
-  "dii/cocos2d/math",
-  "dii/cocos2d/render",
-  "dii/cocos2d/action",
-  "dii/cocos2d/scene",
-  "dii/cocos2d/director",
-  "dii/cocos2d/app",
-  "dii/cocos2d/text",
-  "dii/cocos2d/examples/common",
+  "bobzhang/cocos2d/math",
+  "bobzhang/cocos2d/render",
+  "bobzhang/cocos2d/action",
+  "bobzhang/cocos2d/scene",
+  "bobzhang/cocos2d/director",
+  "bobzhang/cocos2d/app",
+  "bobzhang/cocos2d/text",
+  "bobzhang/cocos2d/examples/common",
   "moonbitlang/core/math" @libm,
 }
 

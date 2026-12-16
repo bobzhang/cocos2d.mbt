@@ -1,14 +1,14 @@
 import {
-  "dii/cocos2d/math",
-  "dii/cocos2d/render",
-  "dii/cocos2d/action",
-  "dii/cocos2d/scene",
-  "dii/cocos2d/input",
+  "bobzhang/cocos2d/math",
+  "bobzhang/cocos2d/render",
+  "bobzhang/cocos2d/action",
+  "bobzhang/cocos2d/scene",
+  "bobzhang/cocos2d/input",
   "moonbitlang/core/cmp",
 }
 
 import {
-  "dii/cocos2d/arena",
+  "bobzhang/cocos2d/arena",
   "moonbitlang/core/double",
   "moonbitlang/core/random",
 } for "test"

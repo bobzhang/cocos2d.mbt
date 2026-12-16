@@ -1,11 +1,11 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "dii/cocos2d/examples/common"
+package "bobzhang/cocos2d/examples/common"
 
 import {
-  "dii/cocos2d/arena",
-  "dii/cocos2d/audio",
-  "dii/cocos2d/math",
-  "dii/cocos2d/scene",
+  "bobzhang/cocos2d/arena",
+  "bobzhang/cocos2d/audio",
+  "bobzhang/cocos2d/math",
+  "bobzhang/cocos2d/scene",
 }
 
 // Values

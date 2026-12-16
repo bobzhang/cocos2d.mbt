@@ -15,7 +15,7 @@
   - `audio_wasmgc.mbt` — WebAudio host imports + eager callback cancellation.
   - `wasmgc_wbtest.mbt` — WasmGC whitebox tests for linear memory growth, binary packing, and callback lifecycle.
 - **Browser host JS runtime (`web/host.js`)**: zero-dependency ES module exporting `createHost()` and `runWasm(wasmUrl)` implementing the `"cocos_host"` import namespace.
-- **`app/moon.pkg`**: `#cfg(any(target="js", target="wasm-gc"))` imports `dii/cocos2d/web` and compiles `app_js.mbt`, `assets_js.mbt`, `audio_js.mbt` for both `"js"` and `"wasm-gc"`.
+- **`app/moon.pkg`**: `#cfg(any(target="js", target="wasm-gc"))` imports `bobzhang/cocos2d/web` and compiles `app_js.mbt`, `assets_js.mbt`, `audio_js.mbt` for both `"js"` and `"wasm-gc"`.
 - **All 9 demos (`examples/*/moon.pkg`, `examples/*/index.html`)**: `supported_targets = "js+wasm-gc+native"` with `"wasm-gc"` link options; each `index.html` loads JS by default and loads `../../web/host.js` + `/_build/wasm-gc/debug/build/examples/<name>/<name>.wasm` when `?wasm` is present in `location.search`.
 
 ---

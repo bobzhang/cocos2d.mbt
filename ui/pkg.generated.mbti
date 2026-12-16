@@ -1,12 +1,12 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "dii/cocos2d/ui"
+package "bobzhang/cocos2d/ui"
 
 import {
-  "dii/cocos2d/arena",
-  "dii/cocos2d/input",
-  "dii/cocos2d/math",
-  "dii/cocos2d/scene",
-  "dii/cocos2d/text",
+  "bobzhang/cocos2d/arena",
+  "bobzhang/cocos2d/input",
+  "bobzhang/cocos2d/math",
+  "bobzhang/cocos2d/scene",
+  "bobzhang/cocos2d/text",
   "moonbitlang/core/debug",
 }
 
