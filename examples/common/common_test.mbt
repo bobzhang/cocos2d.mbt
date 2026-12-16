@@ -81,3 +81,44 @@ test "every glyph" {
     ),
   )
 }
+
+///|
+test "procedural sfx presets are deterministic, bounded and non-silent" {
+  let presets = [
+    ("catch", @common.sfx_catch(rate=8000)),
+    ("miss", @common.sfx_miss(rate=8000)),
+    ("game_over", @common.sfx_game_over(rate=8000)),
+    ("swap", @common.sfx_swap(rate=8000)),
+    ("match", @common.sfx_match(rate=8000)),
+    ("launch", @common.sfx_launch(rate=8000)),
+    ("burst", @common.sfx_burst(rate=8000)),
+  ]
+  let summary = []
+  for item in presets {
+    let (name, pcm) = item
+    assert_true(pcm.frames() > 0)
+    assert_eq(pcm.channels, 1)
+    assert_true(pcm.peak() > 0.1 && pcm.peak() <= 1.0)
+    assert_true(pcm.rms() > 0.01)
+    summary.push("\{name}:\{pcm.frames()}")
+  }
+  debug_inspect(
+    summary,
+    content=(
+      #|[
+      #|  "catch:1760",
+      #|  "miss:2000",
+      #|  "game_over:6560",
+      #|  "swap:680",
+      #|  "match:1760",
+      #|  "launch:3360",
+      #|  "burst:3840",
+      #|]
+    ),
+  )
+  // Determinism check (especially noise-based presets).
+  assert_eq(
+    @common.sfx_burst(rate=4000).samples,
+    @common.sfx_burst(rate=4000).samples,
+  )
+}

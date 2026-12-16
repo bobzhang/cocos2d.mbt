@@ -20,10 +20,11 @@ pub fn[E] run_game(
   gpu : Gpu,
   director : @director.Director[E],
   design~ : @math.Size,
+  policy? : @math.ResolutionPolicy,
   clear~ : @math.Color = @math.black,
   on_frame? : (Array[(@scene.NodeId, E)]) -> Unit,
 ) -> Unit {
-  @web.run_game(gpu, director, design~, clear~, on_frame?)
+  @web.run_game(gpu, director, design~, policy?, clear~, on_frame?)
 }
 
 ///|

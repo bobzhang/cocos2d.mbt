@@ -8,5 +8,7 @@ import {
 }
 
 import {
+  "dii/cocos2d/arena",
   "moonbitlang/core/double",
+  "moonbitlang/core/random",
 } for "test"

@@ -1,0 +1,115 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dii/cocos2d/audio"
+
+import {
+  "dii/cocos2d/arena",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn clamp_pitch(Double) -> Double
+
+pub fn clamp_volume(Double) -> Double
+
+pub fn encode_wav_f32(Pcm) -> Bytes raise AudioError
+
+pub fn encode_wav_pcm16(Pcm) -> Bytes raise AudioError
+
+pub fn midi_to_freq(Double) -> Double
+
+pub fn mix(Array[(Double, FixedArray[Float], Double)], rate? : Int32) -> FixedArray[Float]
+
+pub fn pan_gains(Double) -> (Double, Double)
+
+pub fn parse_wav(Bytes) -> Pcm raise AudioError
+
+pub fn synth(Array[(Double, Tone)], rate? : Int32) -> Pcm
+
+pub fn synth_tone(Tone, rate? : Int32) -> FixedArray[Float]
+
+// Errors
+pub suberror AudioError {
+  InvalidWav(String)
+  UnsupportedFormat(String)
+  InvalidParams(String)
+}
+pub impl Show for AudioError
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Adsr {
+  attack : Double
+  decay : Double
+  sustain : Double
+  release : Double
+}
+pub fn Adsr::Adsr(attack? : Double, decay? : Double, sustain? : Double, release? : Double) -> Self
+pub fn Adsr::value_at(Self, Double, Double) -> Double
+
+pub(all) struct Pcm {
+  samples : FixedArray[Float]
+  rate : Int32
+  channels : Int32
+}
+pub fn Pcm::duration(Self) -> Double
+pub fn Pcm::frames(Self) -> Int32
+pub fn Pcm::info(Self) -> SoundInfo
+pub fn Pcm::normalized(Self, target? : Double) -> Self
+pub fn Pcm::peak(Self) -> Double
+pub fn Pcm::rms(Self) -> Double
+pub fn Pcm::to_mono(Self) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PitchCurve {
+  Linear
+  Exp
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SoundInfo {
+  rate : Int32
+  channels : Int32
+  frames : Int32
+}
+pub fn SoundInfo::duration(Self) -> Double
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Tone {
+  wave : Waveform
+  freq : Double
+  end_freq : Double?
+  curve : PitchCurve
+  duration : Double
+  adsr : Adsr
+  gain : Double
+  duty : Double
+  lowpass : Double?
+  highpass : Double?
+  seed : UInt64
+}
+pub fn Tone::Tone(Waveform, freq? : Double, end_freq? : Double, curve? : PitchCurve, duration? : Double, adsr? : Adsr, gain? : Double, duty? : Double, lowpass? : Double, highpass? : Double, seed? : UInt64) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VoiceInfo {
+  sound : @arena.Handle[SoundInfo]
+  volume : Double
+  pitch : Double
+  pan : Double
+  looping : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Waveform {
+  Sine
+  Square
+  Triangle
+  Saw
+  Noise
+}
+
+// Type aliases
+pub type Sound = @arena.Handle[SoundInfo]
+
+pub type Voice = @arena.Handle[VoiceInfo]
+
+// Traits

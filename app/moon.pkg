@@ -1,5 +1,6 @@
 #cfg(target="js")
 import {
+  "dii/cocos2d/audio",
   "dii/cocos2d/math",
   "dii/cocos2d/director",
   "dii/cocos2d/scene",
@@ -9,6 +10,7 @@ import {
 
 #cfg(target="native")
 import {
+  "dii/cocos2d/audio",
   "dii/cocos2d/math",
   "dii/cocos2d/director",
   "dii/cocos2d/scene",
@@ -24,5 +26,7 @@ options(
     "app_native.mbt": [ "native" ],
     "assets_js.mbt": [ "js" ],
     "assets_native.mbt": [ "native" ],
+    "audio_js.mbt": [ "js" ],
+    "audio_native.mbt": [ "native" ],
   },
 )

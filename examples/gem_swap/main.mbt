@@ -3,20 +3,20 @@
 // cascades chain into combos — each move is one async script.
 
 ///|
-let design : @math.Size = { width: 480, height: 320 }
+let design : @math.Size = { width: 480, height: 320, }
 
 ///|
-let cols : Int = 8
+let cols : Int32 = 8
 
 ///|
-let rows : Int = 8
+let rows : Int32 = 8
 
 ///|
 let cell : Double = 32.0
 
 ///|
 /// Bottom-left corner of the board.
-let origin : @math.Vec2 = { x: 112, y: 24 }
+let origin : @math.Vec2 = { x: 112, y: 24, }
 
 ///|
 type Game = @director.Director[Unit]
@@ -28,20 +28,28 @@ fn v(x : Double, y : Double) -> @math.Vec2 {
 
 ///|
 /// Centre of a cell (row 0 = bottom) in board coordinates.
-fn cell_pos(c : Int, r : Int) -> @math.Vec2 {
+fn cell_pos(c : Int32, r : Int32) -> @math.Vec2 {
   v(c.to_double() * cell + cell / 2.0, r.to_double() * cell + cell / 2.0)
 }
 
 ///|
 priv struct Gem {
   node : @scene.NodeId
-  kind : Int
+  kind : Int32
+}
+
+///|
+priv struct Sfx {
+  audio : @app.Audio
+  swap : @app.Sound
+  match_ : @app.Sound
 }
 
 ///|
 priv struct Board {
   d : Game
   rng : @random.Rand
+  sfx : Sfx
   atlas : @atlas.Atlas
   tex : @arena.Handle[@render.Texture]
   ui : @text.FontFace
@@ -49,16 +57,16 @@ priv struct Board {
   layer : @scene.NodeId // clips the gems to the board
   fx : @scene.NodeId // effects above the board, unclipped
   grid : Array[Gem?] // cols × rows, index c + r * cols
-  mut score : Int
-  mut best_combo : Int
+  mut score : Int32
+  mut best_combo : Int32
   mut busy : Bool
-  mut selected : (Int, Int)?
+  mut selected : (Int32, Int32)?
   mut idle : Double
   score_label : (@scene.NodeId, @text.Label)
 }
 
 ///|
-fn Board::at(self : Board, c : Int, r : Int) -> Gem? {
+fn Board::at(self : Board, c : Int32, r : Int32) -> Gem? {
   if c < 0 || r < 0 || c >= cols || r >= rows {
     None
   } else {
@@ -67,12 +75,12 @@ fn Board::at(self : Board, c : Int, r : Int) -> Gem? {
 }
 
 ///|
-fn Board::set(self : Board, c : Int, r : Int, g : Gem?) -> Unit {
+fn Board::set(self : Board, c : Int32, r : Int32, g : Gem?) -> Unit {
   self.grid[c + r * cols] = g
 }
 
 ///|
-fn Board::kind(self : Board, c : Int, r : Int) -> Int {
+fn Board::kind(self : Board, c : Int32, r : Int32) -> Int32 {
   match self.at(c, r) {
     Some(g) => g.kind
     None => -1
@@ -80,23 +88,27 @@ fn Board::kind(self : Board, c : Int, r : Int) -> Int {
 }
 
 ///|
-fn Board::image(self : Board, name : String, blend~ : @render.Blend = Normal) -> @scene.Image {
+fn Board::image(
+  self : Board,
+  name : String,
+  blend~ : @render.Blend = Normal,
+) -> @scene.Image {
   self.atlas.image(self.tex, name, blend~).unwrap()
 }
 
 ///|
-fn Board::new_gem(self : Board, kind : Int, at : @math.Vec2) -> Gem {
+fn Board::new_gem(self : Board, kind : Int32, at : @math.Vec2) -> Gem {
   let node = self.d.scene.spawn(
     parent=self.layer,
     visual=Sprite(self.image("gem\{kind}")),
     pos=at,
   )
-  { node, kind }
+  { node, kind, }
 }
 
 ///|
 /// Cells in runs of three or more, across or down.
-fn Board::matches(self : Board) -> Array[(Int, Int)] {
+fn Board::matches(self : Board) -> Array[(Int32, Int32)] {
   let hit = Array::make(cols * rows, false)
   for r in 0..<rows {
     for c = 0; c < cols; {
@@ -139,7 +151,11 @@ fn Board::matches(self : Board) -> Array[(Int, Int)] {
 
 ///|
 /// Swap two cells' gems in the grid only (no animation).
-fn Board::swap_cells(self : Board, a : (Int, Int), b : (Int, Int)) -> Unit {
+fn Board::swap_cells(
+  self : Board,
+  a : (Int32, Int32),
+  b : (Int32, Int32),
+) -> Unit {
   let ga = self.at(a.0, a.1)
   self.set(a.0, a.1, self.at(b.0, b.1))
   self.set(b.0, b.1, ga)
@@ -147,7 +163,7 @@ fn Board::swap_cells(self : Board, a : (Int, Int), b : (Int, Int)) -> Unit {
 
 ///|
 /// A swap that would make a match, if any (for hints and shuffles).
-fn Board::find_move(self : Board) -> ((Int, Int), (Int, Int))? {
+fn Board::find_move(self : Board) -> ((Int32, Int32), (Int32, Int32))? {
   for r in 0..<rows {
     for c in 0..<cols {
       for n in [(c + 1, r), (c, r + 1)] {
@@ -188,7 +204,7 @@ fn Board::fill(self : Board) -> Unit {
 }
 
 ///|
-fn Board::burst(self : Board, at : @math.Vec2, kind : Int) -> Unit {
+fn Board::burst(self : Board, at : @math.Vec2, kind : Int32) -> Unit {
   let s = self.d.scene
   let fx = @particles.ParticleSystem::new(
     {
@@ -213,13 +229,29 @@ fn Board::burst(self : Board, at : @math.Vec2, kind : Int) -> Unit {
 
 ///|
 /// A short floating text, e.g. "+30" or "COMBO x3".
-fn Board::float_text(self : Board, text : String, at : @math.Vec2, face : @text.FontFace, color : @math.Color) -> Unit {
-  let (node, _) = face.spawn(self.d.scene, text, pos=at, color~, parent=self.fx, z=5)
+fn Board::float_text(
+  self : Board,
+  text : String,
+  at : @math.Vec2,
+  face : @text.FontFace,
+  color : @math.Color,
+) -> Unit {
+  let (node, _) = face.spawn(
+    self.d.scene,
+    text,
+    pos=at,
+    color~,
+    parent=self.fx,
+    z=5,
+  )
   self.d.scene.node(node).set_scale(v(0.4, 0.4))
   let _ = self.d.run(
     node,
     Eased(Out(Back(overshoot=2.5)), ScaleTo(v(1, 1), dur=0.25)) +
-    (Eased(Out(Quad), MoveBy(v(0, 30), dur=0.8)) | Eased(In(Quad), FadeTo(0, dur=0.8))) +
+    (
+      Eased(Out(Quad), MoveBy(v(0, 30), dur=0.8)) |
+      Eased(In(Quad), FadeTo(0, dur=0.8))
+    ) +
     RemoveSelf,
   )
 }
@@ -227,7 +259,11 @@ fn Board::float_text(self : Board, text : String, at : @math.Vec2, face : @text.
 ///|
 /// Play one move: swap, then pop, drop and refill until the board is
 /// still. Runs as a script; the board ignores input until it ends.
-async fn Board::play_move(self : Board, a : (Int, Int), b : (Int, Int)) -> Unit {
+async fn Board::play_move(
+  self : Board,
+  a : (Int32, Int32),
+  b : (Int32, Int32),
+) -> Unit {
   let d = self.d
   let s = d.scene
   guard self.at(a.0, a.1) is Some(ga) && self.at(b.0, b.1) is Some(gb) else {
@@ -237,16 +273,17 @@ async fn Board::play_move(self : Board, a : (Int, Int), b : (Int, Int)) -> Unit 
   defer {
     self.busy = false
   }
-  let slide = (g : Gem, to : (Int, Int)) => d.run(
-    g.node,
-    Eased(InOut(Quad), MoveTo(cell_pos(to.0, to.1), dur=0.16)),
-  )
+  let slide = (g : Gem, to : (Int32, Int32)) => {
+    d.run(g.node, Eased(InOut(Quad), MoveTo(cell_pos(to.0, to.1), dur=0.16)))
+  }
+  let _ = self.sfx.audio.play(self.sfx.swap, volume=0.6)
   let _ = slide(ga, b)
   d.play(gb.node, Eased(InOut(Quad), MoveTo(cell_pos(a.0, a.1), dur=0.16)))
   self.swap_cells(a, b)
   let mut found = self.matches()
   if found.is_empty() {
     // Not a match: shake and swap back.
+    let _ = self.sfx.audio.play(self.sfx.swap, volume=0.4, pitch=0.78)
     let _ = slide(ga, a)
     d.play(gb.node, Eased(InOut(Quad), MoveTo(cell_pos(b.0, b.1), dur=0.16)))
     self.swap_cells(a, b)
@@ -274,6 +311,12 @@ async fn Board::play_move(self : Board, a : (Int, Int), b : (Int, Int)) -> Unit 
       center = center + cell_pos(c, r)
     }
     center = center.scale(1.0 / found.length().to_double())
+    let pitch = @libm.pow(
+      2.0,
+      @cmp.minimum(combo - 1, 10).to_double() * 2.0 / 12.0,
+    )
+    let pan = (center.x / (cols.to_double() * cell) * 2.0 - 1.0) * 0.5
+    let _ = self.sfx.audio.play(self.sfx.match_, volume=0.75, pitch~, pan~)
     self.float_text("+\{gained}", origin + center, self.ui, @math.white)
     if combo >= 2 {
       self.float_text(
@@ -295,17 +338,35 @@ async fn Board::play_move(self : Board, a : (Int, Int), b : (Int, Int)) -> Unit 
             self.set(c, to, Some(g))
             self.set(c, r, None)
             falling.push(
-              d.run(g.node, Eased(Out(Bounce), MoveTo(cell_pos(c, to), dur=0.35 + (r - to).to_double() * 0.04))),
+              d.run(
+                g.node,
+                Eased(
+                  Out(Bounce),
+                  MoveTo(
+                    cell_pos(c, to),
+                    dur=0.35 + (r - to).to_double() * 0.04,
+                  ),
+                ),
+              ),
             )
           }
           to += 1
         }
       }
       for r in to..<rows {
-        let g = self.new_gem(self.rng.int(limit=6), cell_pos(c, rows + r - to) + v(0, 8))
+        let g = self.new_gem(
+          self.rng.int(limit=6),
+          cell_pos(c, rows + r - to) + v(0, 8),
+        )
         self.set(c, r, Some(g))
         falling.push(
-          d.run(g.node, Eased(Out(Bounce), MoveTo(cell_pos(c, r), dur=0.4 + (rows - to).to_double() * 0.04))),
+          d.run(
+            g.node,
+            Eased(
+              Out(Bounce),
+              MoveTo(cell_pos(c, r), dur=0.4 + (rows - to).to_double() * 0.04),
+            ),
+          ),
         )
       }
     }
@@ -318,7 +379,11 @@ async fn Board::play_move(self : Board, a : (Int, Int), b : (Int, Int)) -> Unit 
     self.float_text("Shuffle!", v(240, 160), self.big, @math.white)
     for i, g in self.grid {
       if g is Some(gem) {
-        let _ = d.run(gem.node, Eased(In(Back(overshoot=1.5)), MoveBy(v(0, 320), dur=0.4)) + RemoveSelf)
+        let _ = d.run(
+          gem.node,
+          Eased(In(Back(overshoot=1.5)), MoveBy(v(0, 320), dur=0.4)) +
+          RemoveSelf,
+        )
       }
       self.grid[i] = None
     }
@@ -329,7 +394,11 @@ async fn Board::play_move(self : Board, a : (Int, Int), b : (Int, Int)) -> Unit 
 }
 
 ///|
-fn Board::try_swap(self : Board, a : (Int, Int), b : (Int, Int)) -> Unit {
+fn Board::try_swap(
+  self : Board,
+  a : (Int32, Int32),
+  b : (Int32, Int32),
+) -> Unit {
   if (a.0 - b.0).abs() + (a.1 - b.1).abs() != 1 || self.busy {
     return
   }
@@ -339,7 +408,7 @@ fn Board::try_swap(self : Board, a : (Int, Int), b : (Int, Int)) -> Unit {
 }
 
 ///|
-fn Board::cell_at(_self : Board, p : @math.Vec2) -> (Int, Int)? {
+fn Board::cell_at(_self : Board, p : @math.Vec2) -> (Int32, Int32)? {
   let q = p - origin
   let c = @libm.floor(q.x / cell).to_int()
   let r = @libm.floor(q.y / cell).to_int()
@@ -385,7 +454,10 @@ fn main {
   let panel = s.spawn(
     visual=Solid,
     pos=origin - v(6, 6),
-    size=@math.Size(cols.to_double() * cell + 12.0, rows.to_double() * cell + 12.0),
+    size=@math.Size(
+      cols.to_double() * cell + 12.0,
+      rows.to_double() * cell + 12.0,
+    ),
     color=@math.Color(0, 0, 0, a=0.35),
     z=-5,
   )
@@ -430,9 +502,47 @@ fn main {
     z=20,
     color=@math.Color(1, 1, 1, a=0.7),
   )
+  let audio = @app.open_audio()
+  let sfx : Sfx = {
+    audio,
+    swap: audio.create_pcm(@common.sfx_swap()),
+    match_: audio.create_pcm(@common.sfx_match()),
+  }
+  let (mute_node, mute_label) = small.spawn(
+    s,
+    "M: Mute",
+    pos=v(424, 250),
+    z=20,
+    color=@math.Color(1, 1, 1, a=0.7),
+  )
+  let muted = Ref(false)
+  let _ = d.input.on(
+    Early(0),
+    ev => {
+      match ev {
+        KeyDown(Char('m'), repeat=false) => {
+          muted.val = !muted.val
+          audio.set_master_volume(if muted.val { 0.0 } else { 1.0 })
+          mute_label.set_text(
+            s,
+            mute_node,
+            if muted.val {
+              "Muted (M)"
+            } else {
+              "M: Mute"
+            },
+          )
+          Consume
+        }
+        _ => Pass
+      }
+    },
+    while_paused=true,
+  )
   let board : Board = {
     d,
     rng: @random.Rand(),
+    sfx,
     atlas,
     tex,
     ui,
@@ -466,49 +576,51 @@ fn main {
   )
 
   // Input: drag across a cell edge to swap, or tap two neighbours.
-  let press : Ref[((Int, Int), @math.Vec2)?] = Ref(None)
-  let _ = d.input.on(Late(0), ev => match ev {
-    PointerDown(pos~, ..) => {
-      board.idle = 0.0
-      match board.cell_at(pos) {
-        Some(c) if !board.busy => {
-          match board.selected {
-            Some(sel) if (sel.0 - c.0).abs() + (sel.1 - c.1).abs() == 1 => {
-              board.try_swap(sel, c)
+  let press : Ref[((Int32, Int32), @math.Vec2)?] = Ref(None)
+  let _ = d.input.on(Late(0), ev => {
+    match ev {
+      PointerDown(pos~, ..) => {
+        board.idle = 0.0
+        match board.cell_at(pos) {
+          Some(c) if !board.busy => {
+            match board.selected {
+              Some(sel) if (sel.0 - c.0).abs() + (sel.1 - c.1).abs() == 1 => {
+                board.try_swap(sel, c)
+                press.val = None
+              }
+              _ => {
+                board.selected = Some(c)
+                press.val = Some((c, pos))
+              }
+            }
+            Consume
+          }
+          _ => Pass
+        }
+      }
+      PointerMove(pos~, ..) =>
+        match press.val {
+          Some((c, start)) => {
+            let delta = pos - start
+            if delta.length() > cell * 0.45 {
+              let step = if delta.x.abs() > delta.y.abs() {
+                (if delta.x > 0.0 { 1 } else { -1 }, 0)
+              } else {
+                (0, if delta.y > 0.0 { 1 } else { -1 })
+              }
               press.val = None
+              board.try_swap(c, (c.0 + step.0, c.1 + step.1))
             }
-            _ => {
-              board.selected = Some(c)
-              press.val = Some((c, pos))
-            }
+            Consume
           }
-          Consume
+          None => Pass
         }
-        _ => Pass
+      PointerUp(_) | PointerCancel(_) => {
+        press.val = None
+        Consume
       }
+      _ => Pass
     }
-    PointerMove(pos~, ..) =>
-      match press.val {
-        Some((c, start)) => {
-          let delta = pos - start
-          if delta.length() > cell * 0.45 {
-            let step = if delta.x.abs() > delta.y.abs() {
-              (if delta.x > 0.0 { 1 } else { -1 }, 0)
-            } else {
-              (0, if delta.y > 0.0 { 1 } else { -1 })
-            }
-            press.val = None
-            board.try_swap(c, (c.0 + step.0, c.1 + step.1))
-          }
-          Consume
-        }
-        None => Pass
-      }
-    PointerUp(_) | PointerCancel(_) => {
-      press.val = None
-      Consume
-    }
-    _ => Pass
   })
 
   // Per frame: the selection marker, best-combo text, and an idle hint.
