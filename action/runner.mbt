@@ -30,6 +30,7 @@ priv struct LeafState[E] {
   recipe : Action[E]
   dur : Double
   mut apply : ((Double) -> Unit)?
+  mut reset : (() -> Unit)?
   mut elapsed : Double
 }
 
@@ -130,6 +131,7 @@ fn[E] Cursor::new(a : Action[E]) -> Cursor[E] {
         recipe: a,
         dur: finite_or_zero(a.duration()),
         apply: None,
+        reset: None,
         elapsed: 0.0,
       })
     Seq(xs) => {
@@ -197,7 +199,7 @@ fn wrap_angle(x : Double) -> Double {
 ///|
 /// Build the progress → property function for a tween, capturing start values
 /// from the target now (i.e. when the tween first runs).
-fn[E] make_apply(a : Action[E], t : &Target) -> (Double) -> Unit {
+fn[E] make_apply(a : Action[E], t : &Target) -> ((Double) -> Unit, () -> Unit) {
   // Positional tweens apply deltas, so concurrent ones add up.
   fn stack_vec2(
     delta : @math.Vec2,
@@ -222,28 +224,47 @@ fn[E] make_apply(a : Action[E], t : &Target) -> (Double) -> Unit {
     }
   }
   match a {
-    MoveBy(d, ..) => stack_vec2(d, () => t.pos(), v => t.set_pos(v))
-    MoveTo(to, ..) => stack_vec2(to - t.pos(), () => t.pos(), v => t.set_pos(v))
-    RotateBy(r, ..) => stack_num(r, () => t.rotation(), v => t.set_rotation(v))
-    RotateTo(to, ..) =>
-      stack_num(wrap_angle(to - t.rotation()), () => t.rotation(), v => {
+    MoveBy(d, ..) => {
+      let apply = stack_vec2(d, () => t.pos(), v => t.set_pos(v))
+      (apply, () => apply(0.0))
+    }
+    MoveTo(to, ..) => {
+      let apply = stack_vec2(to - t.pos(), () => t.pos(), v => t.set_pos(v))
+      (apply, () => apply(0.0))
+    }
+    RotateBy(r, ..) => {
+      let apply = stack_num(r, () => t.rotation(), v => t.set_rotation(v))
+      (apply, () => apply(0.0))
+    }
+    RotateTo(to, ..) => {
+      let apply = stack_num(wrap_angle(to - t.rotation()), () => t.rotation(), v => {
         t.set_rotation(v)
       })
+      (apply, () => apply(0.0))
+    }
     ScaleBy(f, ..) => {
       let s = t.scale()
-      stack_vec2(s * f - s, () => t.scale(), v => t.set_scale(v))
+      let apply = stack_vec2(s * f - s, () => t.scale(), v => t.set_scale(v))
+      (apply, () => apply(0.0))
     }
-    ScaleTo(to, ..) =>
-      stack_vec2(to - t.scale(), () => t.scale(), v => t.set_scale(v))
+    ScaleTo(to, ..) => {
+      let apply = stack_vec2(to - t.scale(), () => t.scale(), v => {
+        t.set_scale(v)
+      })
+      (apply, () => apply(0.0))
+    }
     // Opacity and color are absolute and clamped: overshoot past fully
     // opaque/transparent is meaningless.
     FadeTo(o, ..) => {
       let start = t.opacity()
-      p => t.set_opacity((start + (o - start) * p).clamp(min=0.0, max=1.0))
+      let apply = p => {
+        t.set_opacity((start + (o - start) * p).clamp(min=0.0, max=1.0))
+      }
+      (apply, () => apply(0.0))
     }
     TintTo(c, ..) => {
       let start = t.color()
-      p => {
+      let apply = p => {
         let x = start.lerp(c, p)
         t.set_color({
           r: x.r.clamp(min=0.0, max=1.0),
@@ -252,26 +273,29 @@ fn[E] make_apply(a : Action[E], t : &Target) -> (Double) -> Unit {
           a: x.a.clamp(min=0.0, max=1.0),
         })
       }
+      (apply, () => apply(0.0))
     }
     Animate(frames, ..) => {
       let start = t.frame()
       let n = frames.length()
-      p => {
-        if p < 0.0 {
-          if start is Some(f) {
-            t.set_frame(f)
-          } else if n > 0 {
-            t.set_frame(frames[0])
-          }
-        } else if n > 0 {
+      let apply = p => {
+        if n > 0 {
           let idx = @libm.floor(p * n.to_double() + 1.0e-9)
             .to_int()
             .clamp(min=0, max=n - 1)
           t.set_frame(frames[idx])
         }
       }
+      let reset = () => {
+        if start is Some(f) {
+          t.set_frame(f)
+        } else if n > 0 {
+          t.set_frame(frames[0])
+        }
+      }
+      (apply, reset)
     }
-    _ => _ => ()
+    _ => (_ => (), () => ())
   }
 }
 
@@ -292,13 +316,7 @@ fn[E] fire(a : Action[E], t : &Target, out : Array[E]) -> Unit {
 /// captured before starting (`p = -1.0`).
 fn[E] Cursor::reset(self : Cursor[E], t : &Target) -> Unit {
   match self {
-    Leaf(s) =>
-      if s.apply is Some(apply) {
-        match s.recipe {
-          Animate(_, ..) => apply(-1.0)
-          _ => apply(0.0)
-        }
-      }
+    Leaf(s) => if s.reset is Some(reset) { reset() }
     Seq(s) =>
       for i = s.cursors.length() - 1; i >= 0; i = i - 1 {
         if s.cursors[i] is Some(c) {
@@ -323,16 +341,15 @@ fn[E] Cursor::seek(self : Cursor[E], time : Double, t : &Target) -> Unit {
       let apply = match s.apply {
         Some(f) => f
         None => {
-          let f = make_apply(s.recipe, t)
+          let (f, r) = make_apply(s.recipe, t)
           s.apply = Some(f)
+          s.reset = Some(r)
           f
         }
       }
       let p = if s.dur == 0.0 {
         if time >= 0.0 {
           1.0
-        } else if s.recipe is Animate(_, ..) {
-          -1.0
         } else {
           0.0
         }

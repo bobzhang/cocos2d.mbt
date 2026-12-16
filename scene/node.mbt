@@ -189,6 +189,9 @@ pub fn Scene::reparent(self : Scene, id : NodeId, parent : NodeId) -> Bool {
       return false
     }
   }
+  if self.get(id) is Some(n) && n.parent == Some(parent) {
+    return true
+  }
   self.detach(id)
   self.attach(id, parent)
   true

@@ -773,3 +773,128 @@ test "Director::draw_commands passes camera visible_rect for culling (and None d
   ignore(d.draw_commands())
   debug_inspect((seen1.val, seen2.val), content="(None, None)")
 }
+
+///|
+test "set_paused(true) cancels unpaused pointer claims while keeping while_paused claims" {
+  let d : @director.Director[Unit] = @director.Director::new(
+    @render.Camera2D(@math.Size(200, 100)),
+  )
+  let log = []
+  let game_btn = d.scene.spawn(
+    visual=Solid,
+    pos=@math.Vec2(0, 0),
+    size=@math.Size(80, 80),
+  )
+  let pause_btn = d.scene.spawn(
+    visual=Solid,
+    pos=@math.Vec2(100, 0),
+    size=@math.Size(80, 80),
+  )
+  let _ = d.input.on_node(game_btn, ev => {
+    match ev {
+      PointerDown(_) => log.push("game:down")
+      PointerCancel(_) => log.push("game:cancel")
+      PointerUp(_) => log.push("game:up")
+      _ => ()
+    }
+    Consume
+  })
+  let _ = d.input.on_node(
+    pause_btn,
+    ev => {
+      match ev {
+        PointerDown(_) => log.push("pause:down")
+        PointerCancel(_) => log.push("pause:cancel")
+        PointerUp(_) => log.push("pause:up")
+        _ => ()
+      }
+      Consume
+    },
+    while_paused=true,
+  )
+  d.post(PointerDown(id=1, pos=@math.Vec2(40, 50)))
+  d.post(PointerDown(id=2, pos=@math.Vec2(140, 50)))
+  ignore(d.tick(0.016))
+  d.set_paused(true)
+  d.post(PointerUp(id=1, pos=@math.Vec2(40, 50)))
+  d.post(PointerUp(id=2, pos=@math.Vec2(140, 50)))
+  ignore(d.tick(0.016))
+  debug_inspect(
+    log,
+    content=(
+      #|["game:down", "pause:down", "game:cancel", "pause:up"]
+    ),
+  )
+}
+
+///|
+test "CrossFade preserves stencil alpha and Slide shifts stencil geometry" {
+  let cam = @render.Camera2D(@math.Size(160, 80))
+  let d : @director.Director[Unit] = @director.Director::new(cam)
+  d.set_max_dt(10.0)
+  let clipper = d.scene.spawn()
+  let stencil = d.scene.spawn(
+    parent=clipper,
+    visual=Solid,
+    pos=@math.Vec2(0, 0),
+    size=@math.Size(80, 80),
+  )
+  d.scene
+  .node(clipper)
+  .set_mask(Some(@scene.Mask(stencil, alpha_threshold=0.5)))
+  let _ = d.scene.spawn(
+    parent=clipper,
+    visual=Solid,
+    pos=@math.Vec2(0, 0),
+    size=@math.Size(160, 80),
+  )
+  let next = @scene.Scene::new()
+  d.replace_scene(next, transition=CrossFade(1.0))
+  ignore(d.tick(0.01)) // commits deferred CrossFade at t=0.0
+  ignore(d.tick(0.5)) // advances CrossFade to t=0.5
+  let cmds = d.draw_commands()
+  // Stencil quad must remain at full alpha (0xFFFFFFFF) during CrossFade so
+  // alpha_threshold=0.5 does not discard it; masked content quad modulates.
+  guard cmds is [BeginMask(..), Quad(_, sq), UseMask, Quad(_, cq), EndMask] else {
+    fail("unexpected CrossFade masked command stream")
+  }
+  assert_eq(sq[0].color, 0xFFFFFFFFU)
+  assert_true(cq[0].color != 0xFFFFFFFFU)
+  let plan = d.render()
+  inspect(
+    plan.to_ascii(cols=8, rows=2),
+    content=(
+      #|####....
+      #|####....
+    ),
+  )
+
+  // Finish CrossFade, then Slide in a masked scene.
+  ignore(d.tick(0.6))
+  let s3 = @scene.Scene::new()
+  let c3 = s3.spawn()
+  let st3 = s3.spawn(
+    parent=c3,
+    visual=Solid,
+    pos=@math.Vec2(0, 0),
+    size=@math.Size(80, 80),
+  )
+  s3.node(c3).set_mask(Some(@scene.Mask(st3, alpha_threshold=0.5)))
+  let _ = s3.spawn(
+    parent=c3,
+    visual=Solid,
+    pos=@math.Vec2(0, 0),
+    size=@math.Size(160, 80),
+  )
+  d.replace_scene(s3, transition=Slide(Left, 1.0))
+  ignore(d.tick(0.01)) // commits deferred Slide at t=0.0
+  ignore(d.tick(0.5)) // Slide at t=0.5 -> incoming shifted right by 80px
+  let slide_plan = d.render()
+  inspect(
+    slide_plan.to_ascii(cols=8, rows=2),
+    content=(
+      #|....####
+      #|....####
+    ),
+  )
+}

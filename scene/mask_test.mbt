@@ -380,3 +380,27 @@ test "zero-alpha stencil geometry masks when alpha_threshold == 0, skipped when 
     ),
   )
 }
+
+///|
+test "reparenting a stencil to its existing parent preserves the mask" {
+  let s = @scene.Scene::new()
+  let clipper = s.spawn(name="clipper")
+  let stencil = s.spawn(
+    parent=clipper,
+    visual=Solid,
+    pos=v(0, 0),
+    size=@math.Size(80, 80),
+  )
+  s.node(clipper).set_mask(Some(@scene.Mask(stencil)))
+  let _ = s.spawn(parent=clipper, visual=sprite(0, 160, 80), anchor=@math.zero)
+  assert_true(s.reparent(stencil, clipper))
+  assert_true(s.node(clipper).mask() is Some(_))
+  let cam = @render.Camera2D(@math.Size(160, 80))
+  inspect(
+    s.render(cam).to_ascii(cols=8, rows=2),
+    content=(
+      #|AAAA....
+      #|AAAA....
+    ),
+  )
+}

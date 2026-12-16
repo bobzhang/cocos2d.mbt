@@ -17,6 +17,7 @@ pub struct Input {
   // private fields
 }
 pub fn Input::axis(Self, Key, Key) -> Double
+pub fn Input::cancel_claims(Self, @scene.Scene, only_unpaused? : Bool) -> Unit
 pub fn Input::dispatch(Self, @scene.Scene, InputEvent, paused? : Bool) -> Unit
 pub fn Input::end_frame(Self) -> Unit
 pub fn Input::focus_lost(Self, @scene.Scene) -> Unit

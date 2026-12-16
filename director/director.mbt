@@ -235,6 +235,9 @@ pub fn[E] Director::time_scale(self : Director[E]) -> Double {
 /// While paused, actions, fixed systems, transitions, and scripts stand still
 /// but input is still dispatched (so a pause menu works).
 pub fn[E] Director::set_paused(self : Director[E], p : Bool) -> Unit {
+  if p && !self.paused {
+    self.input.cancel_claims(self.scene, only_unpaused=true)
+  }
   self.paused = p
 }
 

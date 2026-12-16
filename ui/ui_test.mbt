@@ -302,6 +302,16 @@ test "button honors cancel, focus_lost, external scale on disable, and clip/mask
     (btn.is_pressed(), s.node(btn.node()).scale(), clicks.val),
     content="(false, { x: 2, y: 2 }, 1)",
   )
+  // Cancelling unpaused claims resets an active button press without clicking.
+  inp.dispatch(s, PointerDown(id=4, pos=v(45, 30)))
+  assert_true(btn.is_pressed())
+  inp.cancel_claims(s, only_unpaused=true)
+  debug_inspect(
+    (btn.is_pressed(), s.node(btn.node()).scale(), clicks.val),
+    content="(false, { x: 2, y: 2 }, 1)",
+  )
+  inp.dispatch(s, PointerUp(id=4, pos=v(45, 30)))
+  debug_inspect(clicks.val, content="1")
   btn.destroy()
 }
 

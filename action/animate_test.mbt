@@ -82,4 +82,13 @@ test "animate: eased sequence restores earlier frame on Bounce rewind" {
   debug_inspect(p2.frame, content="5")
   let _ = r2.step(0.45) // finishes at frame 1
   debug_inspect((p2.frame, r2.is_done()), content="(1, true)")
+  // In(Back) easing produces negative progress near t=0, which must clamp to frames[0]
+  // rather than jumping back to the pre-animation frame.
+  let back_anim : @action.Action[Unit] = @action.Animate([1, 2, 3], dur=1.0).ease(
+    In(Back(overshoot=1.7)),
+  )
+  let p3 = @action.Props(frame=9)
+  let r3 = back_anim.run(p3)
+  let _ = r3.step(0.1)
+  debug_inspect(p3.frame, content="1")
 }

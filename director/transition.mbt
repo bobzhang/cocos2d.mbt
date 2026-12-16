@@ -85,9 +85,18 @@ fn modulate_cmds(
     return cmds
   }
   let out : Array[@render.DrawCmd] = []
+  let mut in_stencil = false
   for cmd in cmds {
     match cmd {
-      Quad(mat, verts) => {
+      BeginMask(..) => {
+        in_stencil = true
+        out.push(cmd)
+      }
+      UseMask | EndMask => {
+        in_stencil = false
+        out.push(cmd)
+      }
+      Quad(mat, verts) if !in_stencil => {
         let m = modulate_material(mat, factor)
         let nv : FixedArray[@render.Vertex] = FixedArray::makei(
           verts.length(),
@@ -95,7 +104,7 @@ fn modulate_cmds(
         )
         out.push(Quad(m, nv))
       }
-      Triangles(mat, verts, idx) => {
+      Triangles(mat, verts, idx) if !in_stencil => {
         let m = modulate_material(mat, factor)
         let nv = verts.map(v => modulate_vertex(v, factor))
         out.push(Triangles(m, nv, idx))

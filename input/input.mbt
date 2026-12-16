@@ -245,13 +245,32 @@ pub fn Input::dispatch(
 }
 
 ///|
+/// Cancel active pointer claims (sending `PointerCancel` to each claimer).
+/// When `only_unpaused` is true, listeners marked `while_paused` keep their
+/// claims.
+pub fn Input::cancel_claims(
+  self : Input,
+  scene : @scene.Scene,
+  only_unpaused~ : Bool = false,
+) -> Unit {
+  for pid in self.claims.keys().collect() {
+    if only_unpaused {
+      guard self.claims.get(pid) is Some(owner) else { continue }
+      match self.find(owner) {
+        Some(l) if l.while_paused => continue
+        _ => ()
+      }
+    }
+    self.cancel_claim(scene, pid)
+  }
+}
+
+///|
 /// The window lost focus: cancel every pointer gesture (claimers get
 /// `PointerCancel`) and forget held keys and pointers, since their releases
 /// will happen elsewhere.
 pub fn Input::focus_lost(self : Input, scene : @scene.Scene) -> Unit {
-  for pid in self.claims.keys().collect() {
-    self.cancel_claim(scene, pid)
-  }
+  self.cancel_claims(scene)
   self.reset()
 }
 
