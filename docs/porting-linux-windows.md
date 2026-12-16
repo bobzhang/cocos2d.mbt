@@ -45,10 +45,12 @@ native/
   cc_platform.h                # NEW (internal header declaring platform hooks + mutex)
   gfx_core.c                   # NEW (portable sokol_gfx + sokol_app glue from stub.m)
   audio_core.c                 # NEW (portable mixer + cc_audio_* exports from audio.m)
-  platform_macos.m             # NEW (SOKOL_IMPL/METAL + CFBundle + ImageIO + CoreText + ExtAudioFile)
-  platform_linux.c             # NEW (SOKOL_IMPL/GLCORE + /proc/self/exe + stb + Fontconfig)
-  platform_windows.c           # NEW (SOKOL_IMPL/D3D11 + GetModuleFileNameW + stb + DirectWrite/GDI)
+  platform_macos.m             # NEW (SOKOL_NO_ENTRY + SOKOL_IMPL/METAL + CFBundle + ImageIO + CoreText + ExtAudioFile)
+  platform_linux.c             # NEW (SOKOL_NO_ENTRY + SOKOL_IMPL/GLCORE + /proc/self/exe + stb + Fontconfig)
+  platform_windows.c           # NEW (SOKOL_NO_ENTRY + SOKOL_IMPL/D3D11 + GetModuleFileNameW + stb + DirectWrite/GDI)
 ```
+
+> **Required macro order (`SOKOL_NO_ENTRY`)**: Every platform adapter that compiles the sokol implementation (`platform_macos.m`, `platform_linux.c`, `platform_windows.c`) **must** define `#define SOKOL_NO_ENTRY` *before* `#define SOKOL_IMPL` and `#include "sokol/sokol_app.h"` (matching `native/stub.m:11–15`). Without `SOKOL_NO_ENTRY`, `sokol_app.h` emits its own `main()`/`WinMain()` (conflicting with MoonBit's entry point) and turns `sapp_run()` into a no-op stub.
 
 ### Internal Platform Hooks (`native/cc_platform.h`)
 
@@ -223,22 +225,26 @@ Vendor `stb_image.h` (`#define STB_IMAGE_IMPLEMENTATION`, `#define STBI_ONLY_PNG
 #### Rasterization with `stb_truetype.h`
 
 ```c
-float scale = stbtt_ScaleForPixelHeight(&font, (float)px);
+float base_scale = stbtt_ScaleForPixelHeight(&primary_font, (float)px);
 int ascent_i, descent_i, line_gap_i;
-stbtt_GetFontVMetrics(&font, &ascent_i, &descent_i, &line_gap_i);
-double ascent  = ceil(ascent_i * scale);
-double descent = ceil(-descent_i * scale);
+stbtt_GetFontVMetrics(&primary_font, &ascent_i, &descent_i, &line_gap_i);
+double ascent  = ceil(ascent_i * base_scale);
+double descent = ceil(-descent_i * base_scale);
 double line_height = ascent + descent;
 
-// Per codepoint c (resolving fallback font if stbtt_FindGlyphIndex == 0):
+// Per codepoint c (resolving fallback font `f` if stbtt_FindGlyphIndex == 0):
+// Compute (or cache) the scale from the resolved font `f`, not `primary_font`,
+// because fallback fonts often have different design metrics / unitsPerEm.
+float gscale = stbtt_ScaleForPixelHeight(f, (float)px);
 int adv_i, lsb_i, x0, y0, x1, y1;
 stbtt_GetGlyphHMetrics(f, glyph, &adv_i, &lsb_i);
-stbtt_GetGlyphBitmapBox(f, glyph, scale, scale, &x0, &y0, &x1, &y1);
+stbtt_GetGlyphBitmapBox(f, glyph, gscale, gscale, &x0, &y0, &x1, &y1);
+double advance = adv_i * gscale;
 int bw = x1 - x0, bh = y1 - y0;
 int gw = bw > 0 ? bw + 2 * bleed : 0;
 int gh = bh > 0 ? bh + 2 * bleed : 0;
 // Shelf-pack (gw, gh) with pad = 3, max_w = 2048; render into 1-byte buffer via
-// stbtt_MakeGlyphBitmap(f, alpha_buf + (gy + bleed) * page_w + (gx + bleed), bw, bh, page_w, scale, scale, glyph);
+// stbtt_MakeGlyphBitmap(f, alpha_buf + (gy + bleed) * page_w + (gx + bleed), bw, bh, page_w, gscale, gscale, glyph);
 // Expand each alpha byte a into RGBA (255, 255, 255, a) when a > 0, else (0, 0, 0, 0).
 ```
 
@@ -343,9 +349,9 @@ Two MoonBit build constraints shape how `native/moon.pkg` and `examples/*/moon.p
 | **Add** | `native/cc_platform.h` | Internal platform hook declarations + portable `cc_mutex_t`. |
 | **Add** | `native/gfx_core.c` | Portable sokol graphics + input + MoonBit FFI core (extracted from `stub.m`). |
 | **Add** | `native/audio_core.c` | Portable stereo float32 mixer + `cc_audio_*` exports (extracted from `audio.m`). |
-| **Replace** | `native/stub.m`, `native/audio.m` → `native/platform_macos.m` | Thin macOS Objective-C adapter (`SOKOL_IMPL`/`METAL`, `CFBundle`, ImageIO, CoreText, `ExtAudioFile`). |
-| **Add** | `native/platform_linux.c` | `SOKOL_IMPL`/`GLCORE`, `/proc/self/exe`, `stb_image`, `stb_truetype` + Fontconfig, audio decode. |
-| **Add** | `native/platform_windows.c` | `SOKOL_IMPL`/`D3D11`, `GetModuleFileNameW` + UTF-8 `_wfopen`, `stb_image`, `stb_truetype` + GDI/DirectWrite, audio decode. |
+| **Replace** | `native/stub.m`, `native/audio.m` → `native/platform_macos.m` | Thin macOS Objective-C adapter (`SOKOL_NO_ENTRY`, `SOKOL_IMPL`/`METAL`, `CFBundle`, ImageIO, CoreText, `ExtAudioFile`). |
+| **Add** | `native/platform_linux.c` | `SOKOL_NO_ENTRY`, `SOKOL_IMPL`/`GLCORE`, `/proc/self/exe`, `stb_image`, `stb_truetype` + Fontconfig, audio decode. |
+| **Add** | `native/platform_windows.c` | `SOKOL_NO_ENTRY`, `SOKOL_IMPL`/`D3D11`, `GetModuleFileNameW` + UTF-8 `_wfopen`, `stb_image`, `stb_truetype` + GDI/DirectWrite, audio decode. |
 | **Modify** | `native/moon.pkg` | Register split stubs per OS. |
 | **Modify** | `examples/{fireworks,gem_swap,particle_lab,reef,scenes,star_catcher,tile_world,web_demo,widgets}/moon.pkg` | Per-OS `cc-link-flags` (macOS frameworks / Linux X11+GL+ALSA+Fontconfig / Windows Win32+D3D11). |
 | **Add** | `examples/package_desktop.mbtx` (or extend `make_macos_app.mbtx`) | Produce runnable bundles for Linux (dir/AppImage) and Windows (dir/zip) alongside macOS `.app`. |

@@ -343,12 +343,16 @@ only file that touches them. Verified on wasm, wasm-gc, js and native.
 - Cancellation (`d.cancel(id)`, or the owner node destroyed) resumes the script with the
   compiler's cancellation signal: `defer` runs, `catch` can't swallow it — same semantics as
   core async. Other errors are collected (`take_errors`), the game keeps running.
-- `tick(dt)` order: advance transitions on clamped real `dt` → dispatch queued input (screen
-  → world via camera; while unpaused in a transition input is discarded; while paused only
-  `while_paused` listeners hear input) → advance game clock (`min(dt, max_dt) * time_scale`)
-  → fixed-step accumulator loop → resume scripts → step actions → resume `play`-waiting
-  scripts → `Scene::update` (behaviors + animated visuals) → clear `pressed`/`released` →
-  apply deferred scene stack operations (`replace_scene`/`push_scene`/`pop_scene`).
+- `tick(dt)` order (`director/director.mbt`): clamp real `dt` to `[0, max_dt]` and compute
+  scaled `gdt` (`0` while paused) → advance global & active-slot `frame`/`time` (so input
+  handlers see this frame's time) → flush `focus_lost` & dispatch queued input (screen →
+  world via camera; discarded while unpaused in a transition; while paused only
+  `while_paused` listeners hear input) → while paused, unwind cancelled scripts only;
+  otherwise run fixed-step accumulator loop → resume scripts (`All`) → step actions →
+  `Scene::update` (behaviors + animated visuals) → resume `play`-waiting scripts
+  (`ActionsOnly`) → `input.end_frame()` (clear `pressed`/`released`) → advance any active
+  transition on clamped real `dt` → apply deferred scene stack operations
+  (`replace_scene`/`push_scene`/`pop_scene`).
 - `delta()` gives the frame's game-time step for per-frame scripts.
 
 **Fixed timestep (`director/`).** `set_fixed_step(step, max_steps?)` configures the
