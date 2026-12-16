@@ -582,21 +582,127 @@ test "compound parse failures evict bad descriptors so retries refetch fresh tex
 }
 
 ///|
-test "normalize_path and resolve_path preserve URL schemes and leading slashes" {
+test "normalize_path and resolve_path preserve URL origins, root-relative paths, and query/fragment" {
   debug_inspect(
     [
-      @asset.normalize_path("https://cdn.example.com/maps/sub/../a.tmj"),
+      @asset.normalize_path("https://cdn.example.com/maps/sub/../a.tmj?v=1#top"),
+      @asset.normalize_path("maps/./a.png?token=a/b#frag"),
       @asset.resolve_path(
-        "https://cdn.example.com/maps/sub/a.tmj", "../img/t.png",
+        "https://cdn.example.com/maps/sub/a.tmj?v=1#top", "../img/t.png?v=2#frag",
       ),
-      @asset.resolve_path("/maps/sub/a.tmj", "../img/t.png"),
+      @asset.resolve_path(
+        "https://cdn.example.com/maps/world.tmj?v=1", "/tiles/ground.png?v=3",
+      ),
+      @asset.resolve_path("/maps/sub/a.tmj?v=1", "../img/t.png#sec"),
     ],
     content=(
       #|[
-      #|  "https://cdn.example.com/maps/a.tmj",
-      #|  "https://cdn.example.com/maps/img/t.png",
-      #|  "/maps/img/t.png",
+      #|  "https://cdn.example.com/maps/a.tmj?v=1#top",
+      #|  "maps/a.png?token=a/b#frag",
+      #|  "https://cdn.example.com/maps/img/t.png?v=2#frag",
+      #|  "https://cdn.example.com/tiles/ground.png?v=3",
+      #|  "/maps/img/t.png#sec",
       #|]
     ),
   )
+}
+
+///|
+test "in-flight multi-page load_font picks up register_texture replacement without stale handles" {
+  let fnt =
+    #|info face="Demo" size=16
+    #|common lineHeight=20 base=16 scaleW=64 scaleH=64 pages=2
+    #|page id=0 file="page0.png"
+    #|page id=1 file="page1.png"
+    #|char id=65 x=0 y=0 width=10 height=12 xoffset=0 yoffset=0 xadvance=10 page=0
+    #|char id=66 x=0 y=0 width=10 height=12 xoffset=0 yoffset=0 xadvance=10 page=1
+  let loader = FakeLoader::new(texts={ "fonts/ui.fnt": fnt }, textures={
+    "fonts/page0.png": (64, 64),
+    "fonts/page1.png": (64, 64),
+  })
+  let assets = @asset.Assets::new(loader)
+  let s1 = assets.scope("s1")
+  let s2 = assets.scope("s2")
+  let fl = assets.load_font("fonts/ui.fnt", scope=s1)
+  assert_true(loader.complete_text("fonts/ui.fnt"))
+  // Page 0 completes first (handle #1), page 1 is still pending.
+  assert_true(loader.complete_texture("fonts/page0.png"))
+  let old_h0 = assets.texture("fonts/page0.png").unwrap().handle
+  // Replace page 0 while load_font is still in flight!
+  let new_h0 : @arena.Handle[@render.Texture] = @arena.Handle::from_raw(50)
+  let _ = assets.register_texture(
+    "fonts/page0.png",
+    new_h0,
+    @math.Size(64, 64),
+    scope=s2,
+  )
+  // Even if s2 unloads before page 1 completes, s1's in-flight load retains new_h0.
+  assets.unload(s2)
+  assert_eq(loader.destroyed, [])
+  // Now page 1 finishes: font must resolve with new_h0, NOT stale old_h0!
+  assert_true(loader.complete_texture("fonts/page1.png"))
+  let fa = fl.get().unwrap()
+  assert_eq(fa.pages[0].handle, new_h0)
+  let h1 = fa.pages[1].handle
+  // Unloading s1 destroys old_h0, new_h0, and h1 once each.
+  assets.unload(s1)
+  assert_eq(loader.destroyed.length(), 3)
+  assert_true(loader.destroyed.contains(old_h0))
+  assert_true(loader.destroyed.contains(new_h0))
+  assert_true(loader.destroyed.contains(h1))
+}
+
+///|
+test "re-registering a retired texture handle preserves ownership until all scopes unload" {
+  let loader = FakeLoader::new(textures={ "a.png": (16, 16) }, immediate=true)
+  let assets = @asset.Assets::new(loader)
+  let s1 = assets.scope("s1")
+  let s2 = assets.scope("s2")
+  let s3 = assets.scope("s3")
+  let handle_a = assets.load_texture("a.png", scope=s1).get().unwrap().handle
+  let handle_b : @arena.Handle[@render.Texture] = @arena.Handle::from_raw(88)
+  // Replace a.png with handle_b -> handle_a is retired (retained by s1).
+  let _ = assets.register_texture(
+    "a.png",
+    handle_b,
+    @math.Size(16, 16),
+    scope=s2,
+  )
+  // Re-register handle_a under another path in s3.
+  let _ = assets.register_texture(
+    "alias.png",
+    handle_a,
+    @math.Size(16, 16),
+    scope=s3,
+  )
+  // Unloading s1 must NOT destroy handle_a while s3 still holds it!
+  assets.unload(s1)
+  assert_eq(loader.destroyed, [])
+  // Unloading s3 destroys handle_a exactly once.
+  assets.unload(s3)
+  assert_eq(loader.destroyed, [handle_a])
+  assets.unload(s2)
+  assert_eq(loader.destroyed, [handle_a, handle_b])
+}
+
+///|
+test "load_font supports sparse BMFont page IDs" {
+  let sparse_fnt =
+    #|info face="Sparse" size=16
+    #|common lineHeight=20 base=16 scaleW=64 scaleH=64 pages=3
+    #|page id=2 file="c.png"
+    #|char id=67 x=0 y=0 width=10 height=12 xoffset=0 yoffset=0 xadvance=10 page=2
+  let loader = FakeLoader::new(
+    texts={ "fonts/sparse.fnt": sparse_fnt },
+    textures={ "fonts/c.png": (64, 64) },
+    immediate=true,
+  )
+  let assets = @asset.Assets::new(loader)
+  let scope = assets.scope("ui")
+  let fa = assets.load_font("fonts/sparse.fnt", scope~).get().unwrap()
+  assert_eq(loader.texture_calls, ["fonts/c.png"])
+  assert_eq(fa.pages.length(), 3)
+  assert_eq(fa.pages[0].handle.index(), -1)
+  assert_eq(fa.pages[1].handle.index(), -1)
+  assert_eq(fa.pages[2].handle.index(), 1)
 }

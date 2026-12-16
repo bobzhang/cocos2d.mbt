@@ -46,6 +46,7 @@ priv struct CompoundEntry[T] {
   dep_textures : Array[String]
   mut total_steps : Int32
   mut done_steps : Int32
+  mut stale : Bool
   mut cancelled : Bool
 }
 
@@ -103,6 +104,10 @@ pub struct Assets {
   /// Replaced texture handles kept alive until all scopes that originally
   /// retained them have unloaded.
   priv retired : Array[RetiredTexture]
+  /// Handles owned by this manager (destroyed once no active or retired entry
+  /// references them, preventing premature destruction or double-free when a
+  /// retired handle is re-registered in another scope).
+  priv owned_handles : Map[@arena.Handle[@render.Texture], Unit]
   priv atlases : Map[String, CompoundEntry[AtlasAsset]]
   priv fonts : Map[String, CompoundEntry[FontAsset]]
   priv tilemaps : Map[String, CompoundEntry[TileMapAsset]]
@@ -121,6 +126,7 @@ pub fn Assets::new(loader : &AssetLoader) -> Assets {
     texts: Map([]),
     textures: Map([]),
     retired: [],
+    owned_handles: Map([]),
     atlases: Map([]),
     fonts: Map([]),
     tilemaps: Map([]),
@@ -235,7 +241,6 @@ pub async fn[E] Assets::wait_scope(
 ///|
 fn[T] Assets::track(self : Assets, scope : Scope, load : Load[T]) -> Unit {
   if self.scope_record(scope) is Some(rec) {
-    rec.prune()
     if load.is_done() {
       rec.settled_count += 1
       if load.error() is Some(err) {
@@ -274,20 +279,61 @@ fn[T] release_compound_map(
 }
 
 ///|
-fn[T] evict_compounds_using_texture(
+/// Evict cached `Loaded` compound entries that depend on `tex_path`, and mark
+/// in-flight `Loading` compound entries as `stale` while propagating their
+/// retaining scopes onto `new_scopes` so they finish with the new texture.
+fn[T] sync_compounds_using_texture(
   cache : Map[String, CompoundEntry[T]],
   tex_path : String,
+  new_scopes : Map[Int32, Unit],
 ) -> Unit {
   let drop : Array[String] = []
   for path, entry in cache {
     if entry.dep_textures.contains(tex_path) {
-      if entry.state is Loaded(_) {
-        drop.push(path)
+      match entry.state {
+        Loaded(_) => drop.push(path)
+        Loading(_) => {
+          entry.stale = true
+          for sid, _ in entry.scopes {
+            new_scopes[sid] = ()
+          }
+        }
       }
     }
   }
   for path in drop {
     cache.remove(path)
+  }
+}
+
+///|
+fn Assets::is_handle_retained(
+  self : Assets,
+  handle : @arena.Handle[@render.Texture],
+) -> Bool {
+  for _, entry in self.textures {
+    if entry.state is Loaded(tex) && tex.handle == handle {
+      return true
+    }
+  }
+  for item in self.retired {
+    if item.handle == handle {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn Assets::maybe_destroy_handles(
+  self : Assets,
+  candidates : Array[@arena.Handle[@render.Texture]],
+) -> Unit {
+  for h in candidates {
+    if self.owned_handles.contains(h) && !self.is_handle_retained(h) {
+      self.owned_handles.remove(h)
+      self.loader.destroy_texture(h)
+    }
   }
 }
 
@@ -327,17 +373,15 @@ pub fn Assets::unload(self : Assets, scope : Scope) -> Unit {
   for path in drop_texts {
     self.texts.remove(path)
   }
-  // Release texture cache and destroy GPU textures no longer referenced.
+  // Release texture cache and collect candidate GPU handles for destruction.
+  let maybe_destroy : Array[@arena.Handle[@render.Texture]] = []
   let drop_textures : Array[String] = []
   for path, entry in self.textures {
     entry.scopes.remove(scope.id)
     if entry.scopes.is_empty() {
       entry.cancelled = true
       match entry.state {
-        Loaded(tex) =>
-          if entry.owned {
-            self.loader.destroy_texture(tex.handle)
-          }
+        Loaded(tex) => maybe_destroy.push(tex.handle)
         Loading(waiters) => waiters.clear()
       }
       drop_textures.push(path)
@@ -352,7 +396,7 @@ pub fn Assets::unload(self : Assets, scope : Scope) -> Unit {
     for item in self.retired {
       item.scopes.remove(scope.id)
       if item.scopes.is_empty() {
-        self.loader.destroy_texture(item.handle)
+        maybe_destroy.push(item.handle)
       } else {
         keep.push(item)
       }
@@ -362,6 +406,7 @@ pub fn Assets::unload(self : Assets, scope : Scope) -> Unit {
       self.retired.push(item)
     }
   }
+  self.maybe_destroy_handles(maybe_destroy)
 }
 
 ///|
@@ -371,11 +416,12 @@ pub fn Assets::unload(self : Assets, scope : Scope) -> Unit {
 /// `true`.
 ///
 /// If `scope` is inactive (or belongs to another `Assets` instance), an
-/// `owned` handle is destroyed immediately so it cannot leak. If `path` was
-/// already loaded under another handle, the previous handle stays alive until
-/// all scopes that retained it unload (preventing dangling handles in existing
-/// sprites/atlases/tilemaps), and cached compound assets referencing `path`
-/// are evicted so future loads pick up the replacement.
+/// `owned` handle is destroyed immediately (unless still retained elsewhere in
+/// this manager) so it cannot leak. If `path` was already loaded under another
+/// handle, the previous handle stays alive until all scopes that retained it
+/// unload, cached compound assets referencing `path` are evicted, and any
+/// in-flight compound loads referencing `path` are synced to resolve with the
+/// replacement texture.
 pub fn Assets::register_texture(
   self : Assets,
   path : String,
@@ -387,13 +433,34 @@ pub fn Assets::register_texture(
   let norm = normalize_path(path)
   let tex : TextureAsset = { handle, size, }
   if !self.is_active(scope) {
-    if owned {
+    if owned && !self.is_handle_retained(handle) {
       self.loader.destroy_texture(handle)
     }
     return tex
   }
+  if owned {
+    self.owned_handles[handle] = ()
+  }
   let scopes : Map[Int32, Unit] = Map([])
   scopes[scope.id] = ()
+  // If `handle` was previously retired, promote its remaining retaining scopes
+  // onto this registration and remove the redundant retired record.
+  if !self.retired.is_empty() {
+    let keep : Array[RetiredTexture] = []
+    for item in self.retired {
+      if item.handle == handle {
+        for sid, _ in item.scopes {
+          scopes[sid] = ()
+        }
+      } else {
+        keep.push(item)
+      }
+    }
+    self.retired.clear()
+    for item in keep {
+      self.retired.push(item)
+    }
+  }
   let mut pending_waiters : Array[Waiter[TextureAsset]] = []
   match self.textures.get(norm) {
     Some(existing) =>
@@ -401,22 +468,26 @@ pub fn Assets::register_texture(
         Loaded(old) =>
           if old.handle == handle {
             existing.scopes[scope.id] = ()
+            for sid, _ in scopes {
+              existing.scopes[sid] = ()
+            }
             return old
           } else {
             // Keep the old handle alive for every scope that retained it until
-            // those scopes unload, then destroy it if owned.
-            if existing.owned && !existing.scopes.is_empty() {
+            // those scopes unload, then destroy it if owned and unreferenced.
+            if !existing.scopes.is_empty() &&
+              (existing.owned || self.owned_handles.contains(old.handle)) {
               let old_scopes : Map[Int32, Unit] = Map([])
               for sid, _ in existing.scopes {
                 old_scopes[sid] = ()
               }
               self.retired.push({ scopes: old_scopes, handle: old.handle, })
             }
-            // Evict cached compound entries pointing at the previous texture so
-            // future compound loads build against the newly registered texture.
-            evict_compounds_using_texture(self.atlases, norm)
-            evict_compounds_using_texture(self.fonts, norm)
-            evict_compounds_using_texture(self.tilemaps, norm)
+            // Evict cached compound entries pointing at the previous texture
+            // and sync in-flight compound loads so they pick up the replacement.
+            sync_compounds_using_texture(self.atlases, norm, scopes)
+            sync_compounds_using_texture(self.fonts, norm, scopes)
+            sync_compounds_using_texture(self.tilemaps, norm, scopes)
           }
         Loading(ws) => {
           existing.cancelled = true
@@ -425,9 +496,16 @@ pub fn Assets::register_texture(
           for sid, _ in existing.scopes {
             scopes[sid] = ()
           }
+          sync_compounds_using_texture(self.atlases, norm, scopes)
+          sync_compounds_using_texture(self.fonts, norm, scopes)
+          sync_compounds_using_texture(self.tilemaps, norm, scopes)
         }
       }
-    None => ()
+    None => {
+      sync_compounds_using_texture(self.atlases, norm, scopes)
+      sync_compounds_using_texture(self.fonts, norm, scopes)
+      sync_compounds_using_texture(self.tilemaps, norm, scopes)
+    }
   }
   self.textures[norm] = { state: Loaded(tex), scopes, owned, cancelled: false, }
   for w in pending_waiters {
@@ -581,6 +659,7 @@ fn Assets::acquire_texture(
             handle,
             size: @math.Size(info.width.to_double(), info.height.to_double()),
           }
+          self.owned_handles[handle] = ()
           entry.state = Loaded(tex)
           for w in notify {
             if w.scope_id < 0 || self.scopes_by_id.contains(w.scope_id) {
@@ -735,6 +814,7 @@ pub fn Assets::load_atlas(
         dep_textures: [],
         total_steps: 2,
         done_steps: 0,
+        stale: false,
         cancelled: false,
       }
       let load : Load[AtlasAsset] = Load::pending(norm, progress_fn=() => {
@@ -800,9 +880,15 @@ pub fn Assets::load_atlas(
                 return
               }
               entry.done_steps += 1
+              let latest_tex = if entry.stale {
+                self.texture(img_path).unwrap_or(texture)
+              } else {
+                texture
+              }
+              entry.stale = false
               let notify = waiters.copy()
               waiters.clear()
-              let asset : AtlasAsset = { atlas, texture, }
+              let asset : AtlasAsset = { atlas, texture: latest_tex, }
               entry.state = Loaded(asset)
               for w in notify {
                 if self.scopes_by_id.contains(w.scope_id) {
@@ -866,6 +952,7 @@ pub fn Assets::load_font(
         dep_textures: [],
         total_steps: 2,
         done_steps: 0,
+        stale: false,
         cancelled: false,
       }
       let load : Load[FontAsset] = Load::pending(norm, progress_fn=() => {
@@ -923,26 +1010,40 @@ pub fn Assets::load_font(
             return
           }
           let page_paths : Array[String] = []
+          let to_fetch : Array[(Int32, String)] = []
           for i, file in font.pages {
             if file.is_empty() {
-              fail_entry(
-                InvalidFont(path=norm, reason="page \{i} has no image file"),
-                true,
-              )
-              return
+              page_paths.push("")
+            } else {
+              let p = resolve_path(norm, file)
+              page_paths.push(p)
+              to_fetch.push((i, p))
+              entry.dep_textures.push(p)
             }
-            let p = resolve_path(norm, file)
-            page_paths.push(p)
-            entry.dep_textures.push(p)
           }
-          entry.total_steps = 1 + page_paths.length()
-          let slots : Array[TextureAsset?] = Array::make(
-            page_paths.length(),
-            None,
-          )
-          let remaining = Ref(page_paths.length())
+          if to_fetch.is_empty() {
+            fail_entry(
+              InvalidFont(path=norm, reason="font has no page entries"),
+              true,
+            )
+            return
+          }
+          entry.total_steps = 1 + to_fetch.length()
+          let inert_tex : TextureAsset = {
+            handle: @arena.Handle::from_raw(-1),
+            size: @math.Size(0.0, 0.0),
+          }
+          let slots : Array[TextureAsset?] = Array::makei(page_paths.length(), i => {
+            if page_paths[i].is_empty() {
+              Some(inert_tex)
+            } else {
+              None
+            }
+          })
+          let remaining = Ref(to_fetch.length())
           let sids = compound_scope_ids(entry)
-          for idx, page_path in page_paths {
+          for pair in to_fetch {
+            let (idx, page_path) = pair
             self.acquire_texture(
               page_path,
               sids,
@@ -955,6 +1056,14 @@ pub fn Assets::load_font(
                 entry.done_steps += 1
                 remaining.val -= 1
                 if remaining.val == 0 {
+                  if entry.stale {
+                    for i, p in page_paths {
+                      if !p.is_empty() && self.texture(p) is Some(latest) {
+                        slots[i] = Some(latest)
+                      }
+                    }
+                    entry.stale = false
+                  }
                   let notify = waiters.copy()
                   waiters.clear()
                   let pages = slots.map(s => s.unwrap())
@@ -1025,6 +1134,7 @@ pub fn Assets::load_tilemap(
         dep_textures: [],
         total_steps: 2,
         done_steps: 0,
+        stale: false,
         cancelled: false,
       }
       let load : Load[TileMapAsset] = Load::pending(norm, progress_fn=() => {
@@ -1122,6 +1232,14 @@ pub fn Assets::load_tilemap(
               entry.done_steps += 1
               remaining.val -= 1
               if remaining.val == 0 {
+                if entry.stale {
+                  for i, p in img_paths {
+                    if self.texture(p) is Some(latest) {
+                      slots[i] = Some(latest)
+                    }
+                  }
+                  entry.stale = false
+                }
                 finish_map(map, slots.map(s => s.unwrap()))
               }
             },

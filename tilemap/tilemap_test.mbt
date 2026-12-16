@@ -289,6 +289,32 @@ test "external .tsj tilesets resolve relative images and properties" {
     m_abs.tilesets[1].image,
     "https://cdn.example.com/maps/img/terrain.png",
   )
+  // Root-relative image under a URL `.tsj` preserves URL origin; query/fragment
+  // on `.tsj` is stripped while query/fragment on image is preserved.
+  let root_rel_tsj =
+    #|{"name":"terrain","image":"/tiles/ground.png?v=2#frag","imagewidth":32,"imageheight":16,
+    #| "tilewidth":16,"tileheight":16,"columns":2,"tilecount":2}
+  let q_tsj =
+    #|{"name":"terrain","image":"../img/terrain.png?token=a/b","imagewidth":32,"imageheight":16,
+    #| "tilewidth":16,"tileheight":16,"columns":2,"tilecount":2}
+  let url_map =
+    #|{"width":1,"height":1,"tilewidth":16,"tileheight":16,
+    #| "tilesets":[
+    #|   {"firstgid":1,"source":"https://cdn.example.com/maps/world.tsj?v=1#top"},
+    #|   {"firstgid":10,"source":"https://cdn.example.com/maps/sub/q.tsj?v=1"}],
+    #| "layers":[{"type":"tilelayer","name":"g","width":1,"height":1,"data":[1]}]}
+  let m_url = @tilemap.parse_tiled(url_map, tilesets={
+    "https://cdn.example.com/maps/world.tsj?v=1#top": root_rel_tsj,
+    "https://cdn.example.com/maps/sub/q.tsj?v=1": q_tsj,
+  })
+  assert_eq(
+    m_url.tilesets[0].image,
+    "https://cdn.example.com/tiles/ground.png?v=2#frag",
+  )
+  assert_eq(
+    m_url.tilesets[1].image,
+    "https://cdn.example.com/maps/img/terrain.png?token=a/b",
+  )
 }
 
 ///|

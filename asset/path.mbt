@@ -1,4 +1,23 @@
 ///|
+/// Split off any `?query` or `#fragment` suffix so path normalization and
+/// directory resolution never corrupt query/fragment parameters.
+fn split_query_frag(path : String) -> (String, String) {
+  let mut cut = -1
+  for i in 0..<path.length() {
+    let c = path.code_unit_at(i)
+    if c == '?' || c == '#' {
+      cut = i
+      break
+    }
+  }
+  if cut < 0 {
+    (path, "")
+  } else {
+    (path[:cut].to_owned(), path[cut:].to_owned())
+  }
+}
+
+///|
 /// Split a URL into `(scheme_and_authority, path)` when it starts with
 /// `http://` or `https://`, e.g. `("https://cdn.example.com", "/a/b.png")`.
 fn split_url_prefix(path : String) -> (String, String)? {
@@ -53,49 +72,66 @@ fn normalize_segments(path : String) -> String {
 
 ///|
 /// Normalize path separators (`\` → `/`) and collapse `.` / `..` segments so
-/// equivalent paths deduplicate to the same cache key. Preserves leading `/`
-/// and `http(s)://host` prefixes.
+/// equivalent paths deduplicate to the same cache key. Preserves leading `/`,
+/// `http(s)://host` prefixes, and `?query`/`#fragment` suffixes.
 pub fn normalize_path(path : String) -> String {
   if path.has_prefix("data:") {
     return path
   }
-  match split_url_prefix(path) {
+  let (core, suffix) = split_query_frag(path)
+  match split_url_prefix(core) {
     Some((prefix, rest)) =>
       if rest.is_empty() {
-        prefix
+        prefix + suffix
       } else {
-        prefix + normalize_segments(rest)
+        prefix + normalize_segments(rest) + suffix
       }
-    None => normalize_segments(path)
+    None => normalize_segments(core) + suffix
   }
 }
 
 ///|
-/// Resolve a relative asset path `rel` against the directory of `base_file`.
+/// Resolve a relative or root-relative asset path `rel` against `base_file`
+/// (RFC 3986 style: strips `base_file`'s query/fragment, preserves URL origin
+/// for root-relative `/...` paths, and keeps `rel`'s query/fragment).
 pub fn resolve_path(base_file : String, rel : String) -> String {
   if rel.is_empty() ||
-    rel.has_prefix("/") ||
     rel.has_prefix("http://") ||
     rel.has_prefix("https://") ||
     rel.has_prefix("data:") {
     return normalize_path(rel)
   }
-  match split_url_prefix(base_file) {
+  let (base_core, _) = split_query_frag(base_file)
+  let (rel_core, rel_suffix) = split_query_frag(rel)
+  match split_url_prefix(base_core) {
     Some((prefix, rest)) => {
+      if rel_core.has_prefix("/") {
+        return prefix + normalize_segments(rel_core) + rel_suffix
+      }
       let base_dir = if rest.is_empty() {
         "/"
       } else {
         let parts = rest.replace_all(old="\\", new="/").split("/").collect()
         let dir_parts : Array[String] = []
         for i in 0..<(parts.length() - 1) {
-          dir_parts.push(parts[i].to_owned())
+          let seg = parts[i].to_owned()
+          if !seg.is_empty() {
+            dir_parts.push(seg)
+          }
         }
-        dir_parts.join("/") + "/"
+        if dir_parts.is_empty() {
+          "/"
+        } else {
+          "/" + dir_parts.join("/") + "/"
+        }
       }
-      prefix + normalize_segments(base_dir + rel)
+      prefix + normalize_segments(base_dir + rel_core) + rel_suffix
     }
     None => {
-      let norm_base = base_file.replace_all(old="\\", new="/")
+      if rel_core.has_prefix("/") {
+        return normalize_segments(rel_core) + rel_suffix
+      }
+      let norm_base = base_core.replace_all(old="\\", new="/")
       let rooted = norm_base.has_prefix("/")
       let base_parts = norm_base.split("/").collect()
       let dir_parts : Array[String] = []
@@ -107,16 +143,16 @@ pub fn resolve_path(base_file : String, rel : String) -> String {
       }
       let joined = if dir_parts.is_empty() {
         if rooted {
-          "/" + rel
+          "/" + rel_core
         } else {
-          rel
+          rel_core
         }
       } else if rooted {
-        "/" + dir_parts.join("/") + "/" + rel
+        "/" + dir_parts.join("/") + "/" + rel_core
       } else {
-        dir_parts.join("/") + "/" + rel
+        dir_parts.join("/") + "/" + rel_core
       }
-      normalize_segments(joined)
+      normalize_segments(joined) + rel_suffix
     }
   }
 }

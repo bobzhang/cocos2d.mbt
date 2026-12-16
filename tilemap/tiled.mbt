@@ -57,6 +57,23 @@ fn props_of(o : Map[String, Json]) -> Map[String, Json] {
 }
 
 ///|
+fn split_query_frag(path : String) -> (String, String) {
+  let mut cut = -1
+  for i in 0..<path.length() {
+    let c = path.code_unit_at(i)
+    if c == '?' || c == '#' {
+      cut = i
+      break
+    }
+  }
+  if cut < 0 {
+    (path, "")
+  } else {
+    (path[:cut].to_owned(), path[cut:].to_owned())
+  }
+}
+
+///|
 fn split_url_prefix(path : String) -> (String, String)? {
   let scheme_len = if path.has_prefix("http://") {
     7
@@ -80,35 +97,11 @@ fn split_url_prefix(path : String) -> (String, String)? {
 }
 
 ///|
-/// Join a relative path `rel` against the directory of `base_file` (used so
-/// an external `.tsj` tileset in a subdirectory resolves its image relative
-/// to the `.tsj` file rather than the `.tmj` map). Preserves leading `/` and
-/// `http(s)://host` prefixes.
-fn resolve_relative(base_file : String, rel : String) -> String {
-  if rel.is_empty() ||
-    rel.has_prefix("/") ||
-    rel.has_prefix("http://") ||
-    rel.has_prefix("https://") ||
-    rel.has_prefix("data:") {
-    return rel
-  }
-  let (url_prefix, base_path) = match split_url_prefix(base_file) {
-    Some((prefix, rest)) => (prefix, if rest.is_empty() { "/" } else { rest })
-    None => ("", base_file)
-  }
-  let norm_base = base_path.replace_all(old="\\", new="/")
-  let rooted = norm_base.has_prefix("/")
-  let norm_rel = rel.replace_all(old="\\", new="/")
+fn normalize_path_segments(path : String) -> String {
+  let norm = path.replace_all(old="\\", new="/")
+  let rooted = norm.has_prefix("/")
   let parts : Array[String] = []
-  let base_parts = norm_base.split("/").collect()
-  // Drop the filename from base_path to keep only its directory segments.
-  for i in 0..<(base_parts.length() - 1) {
-    let seg = base_parts[i].to_owned()
-    if !seg.is_empty() && seg != "." {
-      parts.push(seg)
-    }
-  }
-  for raw in norm_rel.split("/") {
+  for raw in norm.split("/") {
     let seg = raw.to_owned()
     if seg.is_empty() || seg == "." {
       continue
@@ -125,9 +118,78 @@ fn resolve_relative(base_file : String, rel : String) -> String {
   }
   let joined = parts.join("/")
   if rooted {
-    url_prefix + "/" + joined
+    "/" + joined
   } else {
-    url_prefix + joined
+    joined
+  }
+}
+
+///|
+/// Join a relative or root-relative path `rel` against `base_file` (used so
+/// an external `.tsj` tileset resolves its image relative to the `.tsj` file
+/// rather than the `.tmj` map). Preserves URL origins for root-relative `/...`
+/// paths, strips `base_file`'s query/fragment, and preserves `rel`'s
+/// query/fragment.
+fn resolve_relative(base_file : String, rel : String) -> String {
+  if rel.is_empty() ||
+    rel.has_prefix("http://") ||
+    rel.has_prefix("https://") ||
+    rel.has_prefix("data:") {
+    return rel
+  }
+  let (base_core, _) = split_query_frag(base_file)
+  let (rel_core, rel_suffix) = split_query_frag(rel)
+  match split_url_prefix(base_core) {
+    Some((url_prefix, rest)) => {
+      if rel_core.has_prefix("/") {
+        return url_prefix + normalize_path_segments(rel_core) + rel_suffix
+      }
+      let base_dir = if rest.is_empty() {
+        "/"
+      } else {
+        let parts = rest.replace_all(old="\\", new="/").split("/").collect()
+        let dir_parts : Array[String] = []
+        for i in 0..<(parts.length() - 1) {
+          let seg = parts[i].to_owned()
+          if !seg.is_empty() {
+            dir_parts.push(seg)
+          }
+        }
+        if dir_parts.is_empty() {
+          "/"
+        } else {
+          "/" + dir_parts.join("/") + "/"
+        }
+      }
+      url_prefix + normalize_path_segments(base_dir + rel_core) + rel_suffix
+    }
+    None => {
+      if rel_core.has_prefix("/") {
+        return normalize_path_segments(rel_core) + rel_suffix
+      }
+      let norm_base = base_core.replace_all(old="\\", new="/")
+      let rooted = norm_base.has_prefix("/")
+      let base_parts = norm_base.split("/").collect()
+      let dir_parts : Array[String] = []
+      for i in 0..<(base_parts.length() - 1) {
+        let seg = base_parts[i].to_owned()
+        if !seg.is_empty() {
+          dir_parts.push(seg)
+        }
+      }
+      let joined = if dir_parts.is_empty() {
+        if rooted {
+          "/" + rel_core
+        } else {
+          rel_core
+        }
+      } else if rooted {
+        "/" + dir_parts.join("/") + "/" + rel_core
+      } else {
+        dir_parts.join("/") + "/" + rel_core
+      }
+      normalize_path_segments(joined) + rel_suffix
+    }
   }
 }
 
