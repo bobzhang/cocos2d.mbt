@@ -72,6 +72,91 @@ fn draw_visual_in_rect(
 }
 
 ///|
+/// Normalized bounds `(fx0, fy0, fx1, fy1)` of an `Image`'s packed frame
+/// inside its untrimmed `source_size` box `[0..1] × [0..1]` (bottom-left
+/// origin), honoring `flip_x` and `flip_y`.
+fn packed_norm_bounds(img : @scene.Image) -> (Double, Double, Double, Double) {
+  let fw = img.frame.size.width
+  let fh = img.frame.size.height
+  let sw = if img.source_size.width > 0.0 { img.source_size.width } else { fw }
+  let sh = if img.source_size.height > 0.0 {
+    img.source_size.height
+  } else {
+    fh
+  }
+  if sw <= 0.0 || sh <= 0.0 || fw <= 0.0 || fh <= 0.0 {
+    return (0.0, 0.0, 0.0, 0.0)
+  }
+  let ox = if img.flip_x { sw - img.offset.x - fw } else { img.offset.x }
+  let oy_top = if img.flip_y { sh - img.offset.y - fh } else { img.offset.y }
+  let fy0 = sh - oy_top - fh
+  (ox / sw, fy0 / sh, (ox + fw) / sw, (fy0 + fh) / sh)
+}
+
+///|
+/// Clip a 2D convex polygon against one axis-aligned half-plane.
+fn clip_poly(
+  poly : Array[(Double, Double)],
+  inside : ((Double, Double)) -> Bool,
+  intersect : ((Double, Double), (Double, Double)) -> (Double, Double),
+) -> Array[(Double, Double)] {
+  let n = poly.length()
+  if n == 0 {
+    return []
+  }
+  let out : Array[(Double, Double)] = []
+  let mut prev = poly[n - 1]
+  let mut prev_in = inside(prev)
+  for cur in poly {
+    let cur_in = inside(cur)
+    if cur_in {
+      if !prev_in {
+        out.push(intersect(prev, cur))
+      }
+      out.push(cur)
+    } else if prev_in {
+      out.push(intersect(prev, cur))
+    }
+    prev = cur
+    prev_in = cur_in
+  }
+  out
+}
+
+///|
+/// Clip a triangle against `[x0..x1] × [y0..y1]`.
+fn clip_tri_to_rect(
+  a : (Double, Double),
+  b : (Double, Double),
+  c : (Double, Double),
+  x0 : Double,
+  y0 : Double,
+  x1 : Double,
+  y1 : Double,
+) -> Array[(Double, Double)] {
+  let lerp_x = (bound : Double) => {
+    (p : (Double, Double), q : (Double, Double)) => {
+      let dx = q.0 - p.0
+      let t = if dx == 0.0 { 0.0 } else { (bound - p.0) / dx }
+      (bound, p.1 + (q.1 - p.1) * t)
+    }
+  }
+  let lerp_y = (bound : Double) => {
+    (p : (Double, Double), q : (Double, Double)) => {
+      let dy = q.1 - p.1
+      let t = if dy == 0.0 { 0.0 } else { (bound - p.1) / dy }
+      (p.0 + (q.0 - p.0) * t, bound)
+    }
+  }
+  let mut poly : Array[(Double, Double)] = [a, b, c]
+  poly = clip_poly(poly, p => p.0 >= x0, lerp_x(x0))
+  poly = clip_poly(poly, p => p.0 <= x1, lerp_x(x1))
+  poly = clip_poly(poly, p => p.1 >= y0, lerp_y(y0))
+  poly = clip_poly(poly, p => p.1 <= y1, lerp_y(y1))
+  poly
+}
+
+///|
 fn draw_radial(
   ctx : @scene.DrawContext,
   vis : @scene.Visual,
@@ -100,13 +185,22 @@ fn draw_radial(
       )
     Empty | Custom(_) => return
   }
+  let (fx0, fy0, fx1, fy1) = match img_opt {
+    Some(img) => packed_norm_bounds(img)
+    None => (0.0, 0.0, 1.0, 1.0)
+  }
+  let fw = fx1 - fx0
+  let fh = fy1 - fy0
+  if fw <= 0.0 || fh <= 0.0 {
+    return
+  }
   let mk_vert = (nx : Double, ny : Double) => {
     let p = ctx.world.apply({
       x: inner.origin.x + nx * inner.size.width,
       y: inner.origin.y + ny * inner.size.height,
     })
     let (u, v) = match img_opt {
-      Some(img) => img.uv_at(nx, ny)
+      Some(img) => img.uv_at((nx - fx0) / fw, (ny - fy0) / fh)
       None => (0.0, 0.0)
     }
     ({ x: p.x, y: p.y, u, v, color: rgba, } : @render.Vertex)
@@ -143,15 +237,43 @@ fn draw_radial(
     let t = if m > 0.0 { 0.5 / m } else { 0.5 }
     perimeter.push((0.5 + dx * t, 0.5 + dy * t))
   }
-  let verts : Array[@render.Vertex] = [mk_vert(0.5, 0.5)]
-  for pt in perimeter {
-    verts.push(mk_vert(pt.0, pt.1))
-  }
+  let verts : Array[@render.Vertex] = []
   let indices : Array[Int32] = []
-  for i in 1..<(verts.length() - 1) {
-    indices.push(0)
-    indices.push(i)
-    indices.push(i + 1)
+  let center = (0.5, 0.5)
+  let needs_clip = fx0 > 0.0 || fy0 > 0.0 || fx1 < 1.0 || fy1 < 1.0
+  if !needs_clip {
+    verts.push(mk_vert(center.0, center.1))
+    for pt in perimeter {
+      verts.push(mk_vert(pt.0, pt.1))
+    }
+    for i in 1..<(verts.length() - 1) {
+      indices.push(0)
+      indices.push(i)
+      indices.push(i + 1)
+    }
+  } else {
+    for i in 0..<(perimeter.length() - 1) {
+      let poly = clip_tri_to_rect(
+        center,
+        perimeter[i],
+        perimeter[i + 1],
+        fx0,
+        fy0,
+        fx1,
+        fy1,
+      )
+      if poly.length() >= 3 {
+        let base = verts.length()
+        for pt in poly {
+          verts.push(mk_vert(pt.0, pt.1))
+        }
+        for k in 1..<(poly.length() - 1) {
+          indices.push(base)
+          indices.push(base + k)
+          indices.push(base + k + 1)
+        }
+      }
+    }
   }
   if !indices.is_empty() {
     ctx.push(Triangles(mat, verts, indices))
@@ -216,28 +338,47 @@ impl @scene.Draw for BarDraw with fn draw(self, ctx) {
       }
       match self.fill {
         Sprite(img) => {
-          let mat = @render.Material(
-            texture=img.texture,
-            blend=img.blend,
-            filter=img.filter,
-          )
-          let uv : FixedArray[(Double, Double)] = [
-            img.uv_at(u0, v0),
-            img.uv_at(u1, v0),
-            img.uv_at(u1, v1),
-            img.uv_at(u0, v1),
-          ]
-          ctx.push(
-            Quad(
-              mat,
-              @render.quad_uv(
-                ctx.world,
-                rect,
-                uv,
-                color=fill_col.to_rgba8(premultiply=true),
+          let (fx0, fy0, fx1, fy1) = packed_norm_bounds(img)
+          let fw = fx1 - fx0
+          let fh = fy1 - fy0
+          let ix0 = if u0 > fx0 { u0 } else { fx0 }
+          let ix1 = if u1 < fx1 { u1 } else { fx1 }
+          let iy0 = if v0 > fy0 { v0 } else { fy0 }
+          let iy1 = if v1 < fy1 { v1 } else { fy1 }
+          if fw > 0.0 && fh > 0.0 && ix1 > ix0 && iy1 > iy0 {
+            let crop_rect = @math.Rect(
+              pl + ix0 * iw,
+              pb + iy0 * ih,
+              (ix1 - ix0) * iw,
+              (iy1 - iy0) * ih,
+            )
+            let nu0 = (ix0 - fx0) / fw
+            let nu1 = (ix1 - fx0) / fw
+            let nv0 = (iy0 - fy0) / fh
+            let nv1 = (iy1 - fy0) / fh
+            let mat = @render.Material(
+              texture=img.texture,
+              blend=img.blend,
+              filter=img.filter,
+            )
+            let uv : FixedArray[(Double, Double)] = [
+              img.uv_at(nu0, nv0),
+              img.uv_at(nu1, nv0),
+              img.uv_at(nu1, nv1),
+              img.uv_at(nu0, nv1),
+            ]
+            ctx.push(
+              Quad(
+                mat,
+                @render.quad_uv(
+                  ctx.world,
+                  crop_rect,
+                  uv,
+                  color=fill_col.to_rgba8(premultiply=true),
+                ),
               ),
-            ),
-          )
+            )
+          }
         }
         vis => draw_visual_in_rect(ctx, vis, rect, fill_col)
       }

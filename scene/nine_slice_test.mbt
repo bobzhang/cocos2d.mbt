@@ -133,3 +133,61 @@ test "nine-slice honors atlas sub-frame, flip_x and rotated frames" {
   // Left slice samples from u=0.75 (original right of [32..48]/64) inward to 0.71875.
   debug_inspect((quads[0][0].u, quads[0][1].u), content="(0.75, 0.71875)")
 }
+
+///|
+test "nine-slice preserves trimmed atlas margins (source_size + offset + flips)" {
+  // 32×32 untrimmed source with a 2px transparent border trimmed on all sides:
+  // packed frame is 28×28 at offset (2, 2).
+  let trimmed = @scene.Image(
+    @arena.Handle::from_raw(0),
+    @math.Size(28, 28),
+    frame=@math.Rect(0, 0, 28, 28),
+    offset=v(2, 2),
+    source_size=@math.Size(32, 32),
+  )
+  // Stretched to 100×60 with 8px uniform insets: corners keep their 2px
+  // transparent margins, drawing at [2..8] and [92..98] in X.
+  let quads = trimmed.nine_slice_quads(
+    @scene.Insets::uniform(8),
+    @math.identity,
+    @math.Size(100, 60),
+    0xFFFFFFFF,
+  )
+  inspect(quads.length(), content="9")
+  // Bottom-left corner: [2..8] × [2..8]
+  debug_inspect(
+    (quads[0][0].x, quads[0][1].x, quads[0][0].y, quads[0][2].y),
+    content="(2, 8, 2, 8)",
+  )
+  // Center slice: [8..92] × [8..52]
+  debug_inspect(
+    (quads[4][0].x, quads[4][1].x, quads[4][0].y, quads[4][2].y),
+    content="(8, 92, 8, 52)",
+  )
+  // Top-right corner: [92..98] × [52..58]
+  debug_inspect(
+    (quads[8][0].x, quads[8][1].x, quads[8][0].y, quads[8][2].y),
+    content="(92, 98, 52, 58)",
+  )
+  // Asymmetric trim with flip_x: 4px left margin, 0px right margin -> flipped
+  // puts the 4px transparent margin on the right!
+  let asym = @scene.Image(
+    @arena.Handle::from_raw(0),
+    @math.Size(28, 32),
+    frame=@math.Rect(0, 0, 28, 32),
+    offset=v(4, 0),
+    source_size=@math.Size(32, 32),
+    flip_x=true,
+  )
+  let fquads = asym.nine_slice_quads(
+    @scene.Insets(8, 8, 0, 0),
+    @math.identity,
+    @math.Size(100, 32),
+    0xFFFFFFFF,
+  )
+  // Left corner [0..8], center [8..92], right corner [92..96] (4px trimmed margin on right).
+  debug_inspect(
+    (fquads[0][0].x, fquads[0][1].x, fquads[2][0].x, fquads[2][1].x),
+    content="(0, 8, 92, 96)",
+  )
+}

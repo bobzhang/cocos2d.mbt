@@ -305,13 +305,33 @@ fn[E] Cursor::seek(self : Cursor[E], time : Double, t : &Target) -> Unit {
     }
     Seq(s) => {
       let n = s.recipes.length()
-      for i in 0..<n {
+      if n == 0 {
+        return
+      }
+      // Find the furthest child reached at `time` (at least child 0 so
+      // undershoot goes to the first child).
+      let mut last_active = 0
+      for i in 1..<n {
+        if time >= s.starts[i] {
+          last_active = i
+        } else {
+          break
+        }
+      }
+      // Rewind any previously entered future children first so their deltas
+      // are undone before active/earlier absolute tweens (Animate/FadeTo/
+      // TintTo) re-apply their values at `time`.
+      for i = n - 1; i > last_active; i = i - 1 {
+        if s.cursors[i] is Some(c) {
+          c.seek(0.0, t)
+        }
+      }
+      for i in 0..<=last_active {
         let lt = time - s.starts[i]
         let lo = if i == 0 { -@double.infinity } else { 0.0 }
         let hi = if i == n - 1 { @double.infinity } else { s.durs[i] }
         let c = match s.cursors[i] {
           Some(c) => c
-          None if lt < 0.0 && i > 0 => break // not reached yet
           None => {
             let c = Cursor::new(s.recipes[i])
             s.cursors[i] = Some(c)

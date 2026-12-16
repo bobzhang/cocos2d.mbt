@@ -14,10 +14,12 @@ sprite-frame animation (`Animate`), `Parallax`, `ui/`, and `examples/widgets`.
   `Image::quad`, so atlas sub-frames, 90°-rotated TexturePacker frames, and
   `flip_x`/`flip_y` all work identically on sprites, 9-slices, and progress bars.
 - Opposite insets swap when `flip_x`/`flip_y` is set; source insets clamp
-  proportionally if `left + right > frame.width` (same for vertical); destination
-  corner widths shrink proportionally when the node is smaller than the sum of
-  insets. Degenerate cells are omitted (so zero insets emit 1 quad; horizontal
-  3-slices emit 3 quads; full 9-slices emit 9 quads batched into 1 `Draw` op).
+  proportionally if `left + right > source_size.width` (same for vertical);
+  destination corner widths shrink proportionally when the node is smaller than
+  the sum of insets; trimmed atlas margins (`source_size` / `offset`) are
+  preserved by intersecting each source slice with the packed frame. Degenerate
+  cells are omitted (so zero insets emit 1 quad; horizontal 3-slices emit 3
+  quads; full 9-slices emit 9 quads batched into 1 `Draw` op).
 
 ## 2. Stencil masks (`render/`, `scene/`, `web/`, `native/`)
 
@@ -57,6 +59,16 @@ sprite-frame animation (`Animate`), `Parallax`, `ui/`, and `examples/widgets`.
     nodes from `draw_order()` and `nodes_at(p)`, and walks the stencil with
     `parent_alpha = 1.0` so fading a masked parent does not erode its stencil's
     alpha threshold.
+  - Mask nesting is capped consistently across all backends at
+    `@render.max_mask_depth = 32` in `render::batch`; deeper masks drop their
+    stencil geometry and draw content under the enclosing mask.
+  - `Scene::nodes_at` tracks active ancestor stencil masks (normal, inverted,
+    nested, and combined clip+mask) so masked-out content does not intercept
+    pointer events.
+  - `Scene::detach` clears mask ownership if a stencil is reparented away, and
+    `NodeRef::set_mask(None)` (or replacing the stencil) hides the displaced
+    stencil node so it does not leak as visible content. Zero-alpha stencil
+    geometry is preserved when `alpha_threshold == 0.0`.
 - **Backends**:
   - **WebGL2 (`web/ffi.mbt`, `web/gpu.mbt`)**: requests `stencil: true` at
     context creation, clears `COLOR_BUFFER_BIT | STENCIL_BUFFER_BIT` each frame
@@ -65,11 +77,13 @@ sprite-frame animation (`Animate`), `Parallax`, `ui/`, and `examples/widgets`.
     `g.init()` on startup and `webglcontextrestored`.
   - **sokol/Metal (`native/stub.m`, `native/ffi.mbt`, `native/gpu.mbt`)**:
     requests `SAPP_PIXELFORMAT_DEPTH_STENCIL` on the swapchain, clears stencil to
-    `0` in the pass action, adds a 16-byte fragment uniform block for
-    `alpha_threshold`, sets `SG_PIXELFORMAT_DEPTH_STENCIL` on all pipelines, and
-    lazily creates cached stencil pipelines per `(mode, blend, level)` up to
-    `MAX_STENCIL_DEPTH = 32` (`pipeline_pool_size = 256`), since sokol bakes
-    stencil ref into `sg_pipeline`.
+    `0` in the pass action, adds a 16-byte fragment uniform block (`float` +
+    three `float` pads, avoiding MSL `float3` 16-byte alignment inflation) for
+    `alpha_threshold`, sets `SG_PIXELFORMAT_DEPTH_STENCIL` on all pipelines,
+    pre-warms depth-1 stencil pipelines, and lazily caches deeper stencil
+    pipelines per `(mode, blend, level)` up to `MAX_STENCIL_DEPTH = 32`
+    (`pipeline_pool_size = 256`), since sokol bakes stencil ref into
+    `sg_pipeline`.
 
 ## 3. Sprite-frame animation (`action/`, `scene/`)
 
@@ -97,14 +111,16 @@ sprite-frame animation (`Animate`), `Parallax`, `ui/`, and `examples/widgets`.
 
 - `ui::Button`: wraps a scene node (`Sprite`, `NineSlice`, or `Solid`) with
   optional `pressed`/`disabled` visuals, optional centered `@text.Label`,
-  `press_scale`, `enabled`/`disabled` state, and pointer-claiming input via
+  `press_scale`, `enabled`/`disabled` state (preserving externally modified
+  scale when disabling an unpressed button), `cancel()`, pause/lost-delivery
+  press recovery via `Input::pointer`, and pointer-claiming input via
   `Input::on_node` + `Consume`. Hit-testing during drag/release un-scales by
   `press_scale` around the anchor to prevent edge flicker when `press_scale < 1`.
 - `ui::ProgressBar`: `Custom(&Draw)` widget supporting `LeftToRight`,
   `RightToLeft`, `BottomToTop`, `TopToBottom`, `RadialCW`, and `RadialCCW`
-  modes, optional `track` visual, `padding`, UV-cropped `Sprite` fill,
-  `NineSlice` fill, and box-perimeter triangle-fan radial wedges (at most 6
-  triangles).
+  modes, optional `track` visual, `padding`, UV-cropped `Sprite` fill (honoring
+  trimmed atlas `source_size`/`offset` in both linear and radial modes),
+  `NineSlice` fill, and box-perimeter triangle-fan radial wedges.
 
 ## 6. Demo (`examples/widgets/`)
 

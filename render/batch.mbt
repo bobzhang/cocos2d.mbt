@@ -1,4 +1,11 @@
 ///|
+/// Maximum number of simultaneously nested stencil masks honored by `batch`
+/// (matches the Metal/sokol backend's pipeline cache). Deeper masks degrade
+/// gracefully: their stencil geometry is dropped and their content renders
+/// under the enclosing mask.
+pub let max_mask_depth : Int32 = 32
+
+///|
 priv struct MaskFrame {
   depth : Int32
   alpha_threshold : Double
@@ -53,7 +60,10 @@ pub fn batch(
   let clips : Array[@math.Rect?] = [None] // stack; top is the active clip
   let mut emitted_clip : @math.Rect? = None
   let masks : Array[MaskFrame] = []
-  let mut ignored_masks : Int32 = 0
+  // Stack of ignored masks (too deep or nested inside a stencil definition).
+  // `true` = between BeginMask and UseMask (suppress stencil draws);
+  // `false` = between UseMask and EndMask (let content draw under outer mask).
+  let ignored_masks : Array[Bool] = []
   let mut emitted_stencil : StencilState = Off
   let active_stencil = () => {
     match masks.last() {
@@ -107,7 +117,8 @@ pub fn batch(
       record_erase(frame, active, material, first, idx.length())
     }
     match ops.last() {
-      Some(Draw(material=m, first=f, count=c)) if m == material =>
+      Some(Draw(material=m, first=f, count=c)) if m == material &&
+        f + c == first =>
         ops[ops.length() - 1] = Draw(
           material=m,
           first=f,
@@ -118,6 +129,9 @@ pub fn batch(
     true
   }
   let emit = (material : Material, idx : ArrayView[Int32]) => {
+    if ignored_masks.last() == Some(true) {
+      return false
+    }
     let record_on = match masks.last() {
       Some(m) if m.defining && !m.inverted => Some(m)
       _ => None
@@ -157,9 +171,12 @@ pub fn batch(
       }
       PopClip => if clips.length() > 1 { ignore(clips.pop()) }
       BeginMask(alpha_threshold~, inverted~) => {
-        // Nested BeginMask while defining a stencil is ignored safely.
-        if masks.last() is Some(m) && m.defining {
-          ignored_masks += 1
+        // Ignore masks nested inside a stencil definition, inside an already
+        // ignored mask, or exceeding `max_mask_depth`.
+        if !ignored_masks.is_empty() ||
+          (masks.last() is Some(m) && m.defining) ||
+          masks.length() >= max_mask_depth {
+          ignored_masks.push(true)
           continue
         }
         let depth = masks.length()
@@ -189,14 +206,14 @@ pub fn batch(
         masks.push(frame)
       }
       UseMask =>
-        if ignored_masks == 0 {
-          if masks.last() is Some(frame) && frame.defining {
-            frame.defining = false
-          }
+        if !ignored_masks.is_empty() {
+          ignored_masks[ignored_masks.length() - 1] = false
+        } else if masks.last() is Some(frame) && frame.defining {
+          frame.defining = false
         }
       EndMask =>
-        if ignored_masks > 0 {
-          ignored_masks -= 1
+        if !ignored_masks.is_empty() {
+          ignore(ignored_masks.pop())
         } else if masks.pop() is Some(frame) {
           // Restore stencil pixels from `depth + 1` back to `depth` so outer
           // masks remain intact and sibling masks start clean.

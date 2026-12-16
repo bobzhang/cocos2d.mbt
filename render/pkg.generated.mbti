@@ -10,6 +10,8 @@ import {
 // Values
 pub fn batch(ArrayView[DrawCmd], clear? : @math.Color, view? : @math.Affine) -> RenderPlan
 
+pub let max_mask_depth : Int32
+
 pub fn quad(@math.Affine, @math.Rect, uv? : @math.Rect, color? : UInt32) -> FixedArray[Vertex]
 
 pub fn quad_uv(@math.Affine, @math.Rect, FixedArray[(Double, Double)], color? : UInt32) -> FixedArray[Vertex]

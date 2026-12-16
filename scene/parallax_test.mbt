@@ -53,3 +53,19 @@ test "parallax works with MoveBy action and child local pos" {
   // World pos = (200 * 0.25 + 100 + 10, 40 * 0.5 + 20 + 5) = (160, 45).
   debug_inspect(s.to_world(cloud, v(0, 0)), content="{ x: 160, y: 45 }")
 }
+
+///|
+test "parallax compensates in world space under scaled and rotated parent" {
+  let s = @scene.Scene::new()
+  let bg = @scene.Parallax::new(s, pos=v(100, 0))
+  s.node(bg.node).set_scale(v(2, 2))
+  let sky = s.spawn()
+  bg.add(sky, ratio=v(0.0, 0.0), offset=v(0, 0))
+  // Ratio (0, 0) stays fixed at world origin even with 2x scale on parent.
+  assert_true(s.to_world(sky, v(0, 0)).approx_eq(v(0, 0)))
+  // Rotated 90° parent moved to (100, 0): ratio (0.3, 0) moves along world X to (30, 0).
+  s.node(bg.node)..set_scale(v(1, 1))..set_rotation(@libm.PI / 2.0) |> ignore
+  let hills = s.spawn()
+  bg.add(hills, ratio=v(0.3, 0.0), offset=v(0, 0))
+  assert_true(s.to_world(hills, v(0, 0)).approx_eq(v(30, 0)))
+}

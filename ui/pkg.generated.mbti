@@ -19,6 +19,7 @@ pub struct Button {
   node : @arena.Handle[@scene.Node]
   // private fields
 }
+pub fn Button::cancel(Self) -> Unit
 pub fn Button::destroy(Self) -> Unit
 pub fn Button::is_enabled(Self) -> Bool
 pub fn Button::is_pressed(Self) -> Bool

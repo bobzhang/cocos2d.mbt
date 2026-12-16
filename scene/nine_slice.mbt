@@ -62,10 +62,25 @@ pub fn Image::uv_at(s : Image, nx : Double, ny : Double) -> (Double, Double) {
 }
 
 ///|
+/// Packed frame bounds `(fx0, fy0, fx1, fy1)` inside the untrimmed
+/// `source_size` box (bottom-left origin), honoring `flip_x` and `flip_y`.
+fn Image::packed_bounds(s : Image) -> (Double, Double, Double, Double) {
+  let fw = s.frame.size.width
+  let fh = s.frame.size.height
+  let sw = if s.source_size.width > 0.0 { s.source_size.width } else { fw }
+  let sh = if s.source_size.height > 0.0 { s.source_size.height } else { fh }
+  let ox = if s.flip_x { sw - s.offset.x - fw } else { s.offset.x }
+  let oy_top = if s.flip_y { sh - s.offset.y - fh } else { s.offset.y }
+  let fy0 = sh - oy_top - fh
+  (ox, fy0, ox + fw, fy0 + fh)
+}
+
+///|
 /// Split an `Image` with cap `insets` into up to 9 non-empty quads covering
 /// `(0, 0, size)` in local coordinates, transformed by `world` with
 /// premultiplied RGBA8 `color`. Corners keep their inset sizes (shrinking
-/// proportionally if `size` is smaller than the sum of insets).
+/// proportionally if `size` is smaller than the sum of insets) and trimmed
+/// atlas margins (`source_size` and `offset`) are preserved.
 pub fn Image::nine_slice_quads(
   s : Image,
   insets : Insets,
@@ -76,9 +91,11 @@ pub fn Image::nine_slice_quads(
   let out : Array[FixedArray[@render.Vertex]] = []
   let fw = s.frame.size.width
   let fh = s.frame.size.height
+  let sw = if s.source_size.width > 0.0 { s.source_size.width } else { fw }
+  let sh = if s.source_size.height > 0.0 { s.source_size.height } else { fh }
   let w = size.width
   let h = size.height
-  if w <= 0.0 || h <= 0.0 || fw <= 0.0 || fh <= 0.0 {
+  if w <= 0.0 || h <= 0.0 || fw <= 0.0 || fh <= 0.0 || sw <= 0.0 || sh <= 0.0 {
     return out
   }
   // Clamp insets to non-negative; swap opposite sides if the image is flipped.
@@ -88,15 +105,15 @@ pub fn Image::nine_slice_quads(
   let raw_t = if insets.top > 0.0 { insets.top } else { 0.0 }
   let (il0, ir0) = if s.flip_x { (raw_r, raw_l) } else { (raw_l, raw_r) }
   let (ib0, it0) = if s.flip_y { (raw_t, raw_b) } else { (raw_b, raw_t) }
-  // Source-space insets cannot exceed the frame size.
-  let (il, ir) = if il0 + ir0 > fw {
-    let k = fw / (il0 + ir0)
+  // Source-space insets cannot exceed the untrimmed source size.
+  let (il, ir) = if il0 + ir0 > sw {
+    let k = sw / (il0 + ir0)
     (il0 * k, ir0 * k)
   } else {
     (il0, ir0)
   }
-  let (ib, it) = if ib0 + it0 > fh {
-    let k = fh / (ib0 + it0)
+  let (ib, it) = if ib0 + it0 > sh {
+    let k = sh / (ib0 + it0)
     (ib0 * k, it0 * k)
   } else {
     (ib0, it0)
@@ -114,27 +131,46 @@ pub fn Image::nine_slice_quads(
   } else {
     (ib, it)
   }
-  let xs : FixedArray[Double] = [0.0, dl, w - dr, w]
-  let ys : FixedArray[Double] = [0.0, db, h - dt, h]
-  let tx : FixedArray[Double] = [0.0, il / fw, (fw - ir) / fw, 1.0]
-  let ty : FixedArray[Double] = [0.0, ib / fh, (fh - it) / fh, 1.0]
+  let sxs : FixedArray[Double] = [0.0, il, sw - ir, sw]
+  let sys : FixedArray[Double] = [0.0, ib, sh - it, sh]
+  let dxs : FixedArray[Double] = [0.0, dl, w - dr, w]
+  let dys : FixedArray[Double] = [0.0, db, h - dt, h]
+  let (fx0, fy0, fx1, fy1) = s.packed_bounds()
   let corners = s.uv_corners()
   for row in 0..<3 {
-    let y0 = ys[row]
-    let y1 = ys[row + 1]
-    if y1 <= y0 {
+    let dy0 = dys[row]
+    let dy1 = dys[row + 1]
+    let sy0 = sys[row]
+    let sy1 = sys[row + 1]
+    if dy1 <= dy0 || sy1 <= sy0 {
       continue
     }
-    let v0 = ty[row]
-    let v1 = ty[row + 1]
+    let iy0 = if sy0 > fy0 { sy0 } else { fy0 }
+    let iy1 = if sy1 < fy1 { sy1 } else { fy1 }
+    if iy1 <= iy0 {
+      continue
+    }
+    let ry0 = dy0 + (iy0 - sy0) / (sy1 - sy0) * (dy1 - dy0)
+    let ry1 = dy0 + (iy1 - sy0) / (sy1 - sy0) * (dy1 - dy0)
+    let v0 = (iy0 - fy0) / fh
+    let v1 = (iy1 - fy0) / fh
     for col in 0..<3 {
-      let x0 = xs[col]
-      let x1 = xs[col + 1]
-      if x1 <= x0 {
+      let dx0 = dxs[col]
+      let dx1 = dxs[col + 1]
+      let sx0 = sxs[col]
+      let sx1 = sxs[col + 1]
+      if dx1 <= dx0 || sx1 <= sx0 {
         continue
       }
-      let u0 = tx[col]
-      let u1 = tx[col + 1]
+      let ix0 = if sx0 > fx0 { sx0 } else { fx0 }
+      let ix1 = if sx1 < fx1 { sx1 } else { fx1 }
+      if ix1 <= ix0 {
+        continue
+      }
+      let rx0 = dx0 + (ix0 - sx0) / (sx1 - sx0) * (dx1 - dx0)
+      let rx1 = dx0 + (ix1 - sx0) / (sx1 - sx0) * (dx1 - dx0)
+      let u0 = (ix0 - fx0) / fw
+      let u1 = (ix1 - fx0) / fw
       let uv : FixedArray[(Double, Double)] = [
         uv_bilerp(corners, u0, v0),
         uv_bilerp(corners, u1, v0),
@@ -142,7 +178,12 @@ pub fn Image::nine_slice_quads(
         uv_bilerp(corners, u0, v1),
       ]
       out.push(
-        @render.quad_uv(world, @math.Rect(x0, y0, x1 - x0, y1 - y0), uv, color~),
+        @render.quad_uv(
+          world,
+          @math.Rect(rx0, ry0, rx1 - rx0, ry1 - ry0),
+          uv,
+          color~,
+        ),
       )
     }
   }

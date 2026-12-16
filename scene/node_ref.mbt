@@ -191,11 +191,19 @@ pub fn NodeRef::set_parallax(
 /// Set (or with `None`, clear) a stencil mask on this node, like cocos2d-x
 /// `ClippingNode`. The stencil node is reparented under this node so its
 /// transform and lifetime follow it, and it is skipped during normal child
-/// drawing. Invalid or cyclic stencil handles are ignored.
+/// drawing. Clearing or replacing a mask hides the previous stencil node so it
+/// does not suddenly render as normal content. Invalid or cyclic stencil
+/// handles are ignored.
 pub fn NodeRef::set_mask(self : NodeRef, mask : Mask?) -> Unit {
   let scene = self.scene
+  let old_stencil = self.mask().map(m => m.stencil)
   match mask {
-    None => self.edit(n => n.mask = None)
+    None => {
+      self.edit(n => n.mask = None)
+      if old_stencil is Some(old_id) && scene.parent(old_id) == Some(self.id) {
+        scene.node(old_id).set_visible(false)
+      }
+    }
     Some(m) => {
       if !scene.is_alive(self.id) || !scene.is_alive(m.stencil) {
         return
@@ -204,6 +212,11 @@ pub fn NodeRef::set_mask(self : NodeRef, mask : Mask?) -> Unit {
         if !scene.reparent(m.stencil, self.id) {
           return
         }
+      }
+      if old_stencil is Some(old_id) &&
+        old_id != m.stencil &&
+        scene.parent(old_id) == Some(self.id) {
+        scene.node(old_id).set_visible(false)
       }
       self.edit(n => n.mask = Some(m))
     }

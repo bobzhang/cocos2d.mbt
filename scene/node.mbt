@@ -134,6 +134,9 @@ fn Scene::detach(self : Scene, id : NodeId) -> Unit {
   guard self.get(id) is Some(n) && n.parent is Some(pid) else { return }
   if self.get(pid) is Some(p) {
     p.children.retain(c => c != id)
+    if p.mask is Some(m) && m.stencil == id {
+      p.mask = None
+    }
   }
   n.parent = None
 }
@@ -230,21 +233,19 @@ pub fn Scene::find(self : Scene, path : String, from? : NodeId) -> NodeId? {
 ///|
 /// Node → world transform (walks up to the root).
 pub fn Scene::world_transform(self : Scene, id : NodeId) -> @math.Affine {
-  let chain : Array[Node] = []
-  for cur = Some(id) {
-    match cur.bind(c => self.get(c)) {
+  fn go(cur : NodeId) -> @math.Affine {
+    match self.get(cur) {
+      None => @math.identity
       Some(n) => {
-        chain.push(n)
-        continue n.parent
+        let pw = match n.parent {
+          Some(p) => go(p)
+          None => @math.identity
+        }
+        node_world(pw, n)
       }
-      None => break
     }
   }
-  let mut m = @math.identity
-  for i = chain.length() - 1; i >= 0; i = i - 1 {
-    m = node_world(m, chain[i])
-  }
-  m
+  go(id)
 }
 
 ///|

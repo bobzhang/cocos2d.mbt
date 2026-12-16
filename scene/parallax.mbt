@@ -18,17 +18,20 @@ pub fn ParallaxOffset::ParallaxOffset(
 
 ///|
 /// Compute `n`'s world transform given its parent's world transform, applying
-/// any parallax offset on `n`.
+/// any parallax offset on `n`. Compensation is applied in world space so a
+/// scaled or rotated parent/ancestor still honors `ratio` accurately (e.g.
+/// `ratio = (0, 0)` stays fixed in world space).
 fn node_world(parent_world : @math.Affine, n : Node) -> @math.Affine {
   match n.parallax {
     None => parent_world * n.transform.to_affine()
     Some(pl) => {
-      let p : @math.Vec2 = { x: parent_world.tx, y: parent_world.ty, }
-      let pos : @math.Vec2 = {
-        x: n.transform.pos.x + p.x * (pl.ratio.x - 1.0) + pl.offset.x,
-        y: n.transform.pos.y + p.y * (pl.ratio.y - 1.0) + pl.offset.y,
+      let base_pos = n.transform.pos + pl.offset
+      let base = parent_world * { ..n.transform, pos: base_pos, }.to_affine()
+      {
+        ..base,
+        tx: base.tx + parent_world.tx * (pl.ratio.x - 1.0),
+        ty: base.ty + parent_world.ty * (pl.ratio.y - 1.0),
       }
-      parent_world * { ..n.transform, pos, }.to_affine()
     }
   }
 }

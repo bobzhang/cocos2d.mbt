@@ -199,3 +199,104 @@ test "stencil alpha_threshold filters low-alpha stencil geometry" {
     ),
   )
 }
+
+///|
+test "stencil depth cap degrades gracefully past max_mask_depth" {
+  let cam = @render.Camera2D(@math.Size(160, 80))
+  let cmds : Array[@render.DrawCmd] = []
+  for _ in 0..<=@render.max_mask_depth {
+    cmds.push(BeginMask(alpha_threshold=0.0, inverted=false))
+    cmds.push(
+      Quad(
+        @render.Material(),
+        @render.quad(@math.identity, @math.Rect(0, 0, 80, 80)),
+      ),
+    )
+    cmds.push(UseMask)
+  }
+  // Content inside the (max_mask_depth + 1)th mask still draws under max_mask_depth.
+  cmds.push(
+    Quad(tex(0), @render.quad(@math.identity, @math.Rect(0, 0, 160, 80))),
+  )
+  for _ in 0..<=@render.max_mask_depth {
+    cmds.push(EndMask)
+  }
+  // Subsequent unmasked draw proves stencil cleanly unwound to 0.
+  cmds.push(
+    Quad(tex(1), @render.quad(@math.identity, @math.Rect(80, 0, 80, 80))),
+  )
+  let plan = @render.batch(cmds, view=cam.view())
+  // Verify no stencil op ever exceeds max_mask_depth.
+  for op in plan.ops {
+    match op {
+      SetStencil(Write(level~, ..)) =>
+        assert_true(level < @render.max_mask_depth)
+      SetStencil(Erase(level~, ..)) | SetStencil(Test(level~)) =>
+        assert_true(level <= @render.max_mask_depth)
+      _ => ()
+    }
+  }
+  inspect(
+    plan.to_ascii(cols=8, rows=2),
+    content=(
+      #|AAAABBBB
+      #|AAAABBBB
+    ),
+  )
+}
+
+///|
+test "EndMask replay preserves per-draw clips and never merges with subsequent draws" {
+  let cam = @render.Camera2D(@math.Size(160, 80))
+  // Mask with two stencil draws under different clips, followed by a pathological
+  // disjoint-clipped inverted BeginMask that shares the same Erase state/material.
+  let plan = @render.batch(
+    [
+      BeginMask(alpha_threshold=0.0, inverted=false),
+      PushClip(@math.Rect(0, 0, 40, 80)),
+      Quad(
+        @render.Material(),
+        @render.quad(@math.identity, @math.Rect(0, 0, 160, 80)),
+      ),
+      PopClip,
+      PushClip(@math.Rect(120, 0, 40, 80)),
+      Quad(
+        @render.Material(),
+        @render.quad(@math.identity, @math.Rect(0, 0, 160, 80)),
+      ),
+      PopClip,
+      UseMask,
+      Quad(tex(0), @render.quad(@math.identity, @math.Rect(0, 0, 160, 80))),
+      EndMask,
+      // Disjoint clip drops the inverted fullscreen quad, then PopClip + hole quad
+      // with the same Erase(level=1) & solid material must NOT merge into the replay.
+      PushClip(@math.Rect(0, 0, 10, 10)),
+      PushClip(@math.Rect(100, 100, 10, 10)),
+      BeginMask(alpha_threshold=0.0, inverted=true),
+      PopClip,
+      PopClip,
+      Quad(
+        @render.Material(),
+        @render.quad(@math.identity, @math.Rect(40, 0, 80, 80)),
+      ),
+      UseMask,
+      EndMask,
+      // Final draw across whole screen verifies stencil is clean (0 everywhere).
+      Quad(tex(1), @render.quad(@math.identity, @math.Rect(40, 0, 80, 80))),
+    ],
+    view=cam.view(),
+  )
+  // Every Draw op's index range must stay within `plan.indices.length()`.
+  for op in plan.ops {
+    if op is Draw(first~, count~, ..) {
+      assert_true(first >= 0 && first + count <= plan.indices.length())
+    }
+  }
+  inspect(
+    plan.to_ascii(cols=8, rows=2),
+    content=(
+      #|AABBBBAA
+      #|AABBBBAA
+    ),
+  )
+}

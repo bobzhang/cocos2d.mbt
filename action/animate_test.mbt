@@ -55,3 +55,20 @@ test "animate: combinators (repeat, speed, eased overshoot, seq + par, empty)" {
   let instant : @action.Action[Unit] = Animate([1, 5, 9], dur=0.0)
   debug_inspect(instant.sample(@action.Props(), 0.0).0.frame, content="9")
 }
+
+///|
+test "animate: eased sequence restores earlier frame on Bounce rewind" {
+  let seq : @action.Action[Unit] = (@action.Animate([0], dur=0.8) +
+  Animate([1], dur=0.2)).ease(Out(Bounce))
+  let p = @action.Props(frame=9)
+  let r = seq.run(p)
+  // At t=0.36, Out(Bounce) reaches ~0.98 (inside child 1 -> frame 1).
+  let _ = r.step(0.36)
+  debug_inspect(p.frame, content="1")
+  // At t=0.55 (+0.19), Out(Bounce) bounces back to ~0.76 (inside child 0 -> must restore frame 0!).
+  let _ = r.step(0.19)
+  debug_inspect(p.frame, content="0")
+  // At t=1.0 (+0.45), reaches end (frame 1).
+  let _ = r.step(0.45)
+  debug_inspect((p.frame, r.is_done()), content="(1, true)")
+}

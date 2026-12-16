@@ -109,7 +109,7 @@ static const char *shader_src =
     "  o.color = in.color;\n"
     "  return o;\n"
     "}\n"
-    "struct fs_params { float alpha_threshold; float3 _pad; };\n"
+    "struct fs_params { float alpha_threshold; float _pad0; float _pad1; float _pad2; };\n"
     "fragment float4 fs_main(vs_out in [[stage_in]], constant fs_params& fp "
     "[[buffer(0)]], texture2d<float> tex [[texture(0)]], sampler smp "
     "[[sampler(0)]]) {\n"
@@ -250,6 +250,10 @@ static void make_pipelines(void) {
   for (int blend = 0; blend < 4; blend++) {
     gfx.pipelines[blend] = make_pipeline(blend, 0, 0);
   }
+  // Pre-warm depth-1 stencil pipelines to avoid first-use hitches.
+  gfx.stencil_write[0] = make_pipeline(0, 1, 0);
+  gfx.stencil_erase[1] = make_pipeline(0, 2, 1);
+  gfx.stencil_test[1][0] = make_pipeline(0, 3, 1);
 
   for (int f = 0; f < 2; f++) {
     sg_sampler_desc smp = {0};

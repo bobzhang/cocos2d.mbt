@@ -1,6 +1,7 @@
 ///|
 priv struct ButtonState {
   scene : @scene.Scene
+  input : @input.Input
   node : @scene.NodeId
   normal : @scene.Visual
   pressed_visual : @scene.Visual?
@@ -14,6 +15,17 @@ priv struct ButtonState {
   mut pressed : Bool
   mut active_pointer : Int32?
   mut rest_scale : @math.Vec2
+}
+
+///|
+/// Clear a stale press if its pointer was released/cancelled while we could
+/// not receive the event (e.g. released while paused or after `Input::reset`).
+fn ButtonState::sync_claim(self : ButtonState) -> Unit {
+  if self.active_pointer is Some(pid) && self.input.pointer(pid) is None {
+    self.active_pointer = None
+    self.pressed = false
+    self.apply_appearance()
+  }
 }
 
 ///|
@@ -77,10 +89,17 @@ fn ButtonState::handle(
 ) -> @input.Outcome {
   match ev {
     PointerDown(id~, ..) => {
+      self.sync_claim()
       if !self.enabled {
         return Pass
       }
-      if self.active_pointer is Some(_) {
+      if self.active_pointer == Some(id) {
+        // Same pointer pressed again after a lost release/pause drop:
+        // cancel the stale gesture cleanly before starting the new press.
+        self.active_pointer = None
+        self.pressed = false
+        self.apply_appearance()
+      } else if self.active_pointer is Some(_) {
         return Consume
       }
       self.active_pointer = Some(id)
@@ -90,7 +109,10 @@ fn ButtonState::handle(
       Consume
     }
     PointerMove(id~, pos~) => {
-      guard self.active_pointer == Some(id) else { return Pass }
+      guard self.active_pointer == Some(id) else {
+        self.sync_claim()
+        return Pass
+      }
       if !self.enabled {
         self.active_pointer = None
         self.pressed = false
@@ -122,7 +144,10 @@ fn ButtonState::handle(
       self.apply_appearance()
       Consume
     }
-    _ => Pass
+    _ => {
+      self.sync_claim()
+      Pass
+    }
   }
 }
 
@@ -192,6 +217,7 @@ pub fn Button::new(
   }
   let state : ButtonState = {
     scene,
+    input,
     node,
     normal: visual,
     pressed_visual: pressed,
@@ -228,22 +254,35 @@ pub fn Button::is_enabled(self : Button) -> Bool {
 
 ///|
 pub fn Button::set_enabled(self : Button, enabled : Bool) -> Unit {
+  self.state.sync_claim()
   if self.state.enabled == enabled {
     return
+  }
+  if !self.state.pressed {
+    self.state.rest_scale = self.state.scene.node(self.node).scale()
   }
   self.state.enabled = enabled
   if !enabled {
     self.state.active_pointer = None
     self.state.pressed = false
-  } else {
-    self.state.rest_scale = self.state.scene.node(self.node).scale()
   }
   self.state.apply_appearance()
 }
 
 ///|
 pub fn Button::is_pressed(self : Button) -> Bool {
+  self.state.sync_claim()
   self.state.pressed
+}
+
+///|
+/// Cancel any active press gesture and restore the button's un-pressed state.
+pub fn Button::cancel(self : Button) -> Unit {
+  if self.state.active_pointer is Some(_) || self.state.pressed {
+    self.state.active_pointer = None
+    self.state.pressed = false
+    self.state.apply_appearance()
+  }
 }
 
 ///|
