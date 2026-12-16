@@ -469,3 +469,134 @@ test "unloading a scope wakes waiting Director scripts with Unloaded; failed loa
   loader.flush_all()
   assert_eq(l2.get(), Some("arrived"))
 }
+
+///|
+test "cross-manager scope isolation and Load::result Pending error" {
+  let la = FakeLoader::new(texts={ "a.txt": "alpha" }, immediate=true)
+  let lb = FakeLoader::new(texts={ "a.txt": "beta" })
+  let a = @asset.Assets::new(la)
+  let b = @asset.Assets::new(lb)
+  let sa = a.scope("shared_name")
+  let sb = b.scope("shared_name")
+  let _ = a.load_text("a.txt", scope=sa)
+  let pending_b = b.load_text("a.txt", scope=sb)
+  // Pending Load::result raises Pending, not Unloaded.
+  let pending_err = try {
+    let _ = pending_b.result()
+    ""
+  } catch {
+    err => "\{err}"
+  }
+  assert_eq(pending_err, "asset still loading: a.txt")
+  // Foreign scope cannot inspect, load into, or unload another Assets manager.
+  assert_eq(a.is_active(sb), false)
+  assert_eq(a.ready(sb), false)
+  assert_eq(a.progress(sb), 0.0)
+  let foreign_load = a.load_text("a.txt", scope=sb)
+  assert_eq(
+    foreign_load.error(),
+    Some(@asset.AssetError::Unloaded(path="a.txt")),
+  )
+  a.unload(sb) // must NOT unload sa!
+  assert_eq(a.is_active(sa), true)
+  assert_eq(a.text("a.txt"), Some("alpha"))
+  lb.flush_all()
+  assert_eq(pending_b.get(), Some("beta"))
+}
+
+///|
+test "register_texture preserves handles retained by other scopes and frees inactive owned handles" {
+  let atlas_json =
+    #|{"frames":{"hero":{"frame":{"x":0,"y":0,"w":16,"h":16}}},
+    #| "meta":{"image":"sprites.png","size":{"w":64,"h":64}}}
+  let loader = FakeLoader::new(
+    texts={ "ui.json": atlas_json },
+    textures={ "sprites.png": (64, 64) },
+    immediate=true,
+  )
+  let assets = @asset.Assets::new(loader)
+  let s1 = assets.scope("s1")
+  let s2 = assets.scope("s2")
+  let a1 = assets.load_atlas("ui.json", scope=s1).get().unwrap()
+  let old_h = a1.texture.handle
+  // Replacing sprites.png in s2 must NOT destroy old_h while s1 is still active,
+  // and must evict cached ui.json atlas so future loads see the new handle.
+  let new_h : @arena.Handle[@render.Texture] = @arena.Handle::from_raw(99)
+  let _ = assets.register_texture(
+    "sprites.png",
+    new_h,
+    @math.Size(64, 64),
+    scope=s2,
+  )
+  assert_eq(loader.destroyed, [])
+  let a2 = assets.load_atlas("ui.json", scope=s2).get().unwrap()
+  assert_eq(a2.texture.handle, new_h)
+  // Unloading s1 now frees old_h; new_h stays alive for s2.
+  assets.unload(s1)
+  assert_eq(loader.destroyed, [old_h])
+  // Registering an owned texture into an already-unloaded scope frees it immediately.
+  let leaked_h : @arena.Handle[@render.Texture] = @arena.Handle::from_raw(77)
+  let _ = assets.register_texture(
+    "temp.png",
+    leaked_h,
+    @math.Size(8, 8),
+    scope=s1,
+    owned=true,
+  )
+  assert_eq(loader.destroyed, [old_h, leaked_h])
+  assets.unload(s2)
+  assert_eq(loader.destroyed, [old_h, leaked_h, new_h])
+}
+
+///|
+test "compound parse failures evict bad descriptors so retries refetch fresh text" {
+  let loader = FakeLoader::new(
+    texts={
+      "bad.json": "{broken",
+      "map.tmj": "{\"width\":1,\"height\":1,\"tilewidth\":10,\"tileheight\":10,\"tilesets\":[{\"firstgid\":1,\"source\":\"ext.tsj\"}],\"layers\":[{\"type\":\"tilelayer\",\"name\":\"g\",\"width\":1,\"height\":1,\"data\":[1]}]}",
+      "ext.tsj": "{broken tsj",
+    },
+    textures={ "sprites.png": (64, 64), "tiles.png": (10, 10) },
+    immediate=true,
+  )
+  let assets = @asset.Assets::new(loader)
+  let s = assets.scope("retry_compound")
+  let bad_atlas = assets.load_atlas("bad.json", scope=s)
+  assert_true(bad_atlas.error() is Some(InvalidAtlas(path="bad.json", ..)))
+  // Fix bad.json and retry -> must refetch instead of reusing cached "{broken".
+  loader.texts["bad.json"] = (
+    #|{"frames":{"a":{"frame":{"x":0,"y":0,"w":8,"h":8}}},
+    #| "meta":{"image":"sprites.png","size":{"w":64,"h":64}}}
+  )
+  let fixed_atlas = assets.load_atlas("bad.json", scope=s)
+  assert_true(fixed_atlas.is_ready())
+  // Same for external .tsj parse failure.
+  let bad_map = assets.load_tilemap("map.tmj", scope=s)
+  assert_true(bad_map.error() is Some(InvalidTilemap(path="map.tmj", ..)))
+  loader.texts["ext.tsj"] = (
+    #|{"name":"t","image":"tiles.png","imagewidth":10,"imageheight":10,
+    #| "tilewidth":10,"tileheight":10,"columns":1,"tilecount":1}
+  )
+  let fixed_map = assets.load_tilemap("map.tmj", scope=s)
+  assert_true(fixed_map.is_ready())
+}
+
+///|
+test "normalize_path and resolve_path preserve URL schemes and leading slashes" {
+  debug_inspect(
+    [
+      @asset.normalize_path("https://cdn.example.com/maps/sub/../a.tmj"),
+      @asset.resolve_path(
+        "https://cdn.example.com/maps/sub/a.tmj", "../img/t.png",
+      ),
+      @asset.resolve_path("/maps/sub/a.tmj", "../img/t.png"),
+    ],
+    content=(
+      #|[
+      #|  "https://cdn.example.com/maps/a.tmj",
+      #|  "https://cdn.example.com/maps/img/t.png",
+      #|  "/maps/img/t.png",
+      #|]
+    ),
+  )
+}

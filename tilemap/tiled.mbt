@@ -57,9 +57,33 @@ fn props_of(o : Map[String, Json]) -> Map[String, Json] {
 }
 
 ///|
+fn split_url_prefix(path : String) -> (String, String)? {
+  let scheme_len = if path.has_prefix("http://") {
+    7
+  } else if path.has_prefix("https://") {
+    8
+  } else {
+    return None
+  }
+  let mut slash = -1
+  for i in scheme_len..<path.length() {
+    if path.code_unit_at(i) == '/' {
+      slash = i
+      break
+    }
+  }
+  if slash < 0 {
+    Some((path, ""))
+  } else {
+    Some((path[:slash].to_owned(), path[slash:].to_owned()))
+  }
+}
+
+///|
 /// Join a relative path `rel` against the directory of `base_file` (used so
 /// an external `.tsj` tileset in a subdirectory resolves its image relative
-/// to the `.tsj` file rather than the `.tmj` map).
+/// to the `.tsj` file rather than the `.tmj` map). Preserves leading `/` and
+/// `http(s)://host` prefixes.
 fn resolve_relative(base_file : String, rel : String) -> String {
   if rel.is_empty() ||
     rel.has_prefix("/") ||
@@ -68,11 +92,16 @@ fn resolve_relative(base_file : String, rel : String) -> String {
     rel.has_prefix("data:") {
     return rel
   }
-  let norm_base = base_file.replace_all(old="\\", new="/")
+  let (url_prefix, base_path) = match split_url_prefix(base_file) {
+    Some((prefix, rest)) => (prefix, if rest.is_empty() { "/" } else { rest })
+    None => ("", base_file)
+  }
+  let norm_base = base_path.replace_all(old="\\", new="/")
+  let rooted = norm_base.has_prefix("/")
   let norm_rel = rel.replace_all(old="\\", new="/")
   let parts : Array[String] = []
   let base_parts = norm_base.split("/").collect()
-  // Drop the filename from base_file to keep only its directory segments.
+  // Drop the filename from base_path to keep only its directory segments.
   for i in 0..<(base_parts.length() - 1) {
     let seg = base_parts[i].to_owned()
     if !seg.is_empty() && seg != "." {
@@ -87,14 +116,19 @@ fn resolve_relative(base_file : String, rel : String) -> String {
     if seg == ".." {
       if !parts.is_empty() && parts[parts.length() - 1] != ".." {
         let _ = parts.pop()
-      } else {
+      } else if !rooted {
         parts.push("..")
       }
     } else {
       parts.push(seg)
     }
   }
-  parts.join("/")
+  let joined = parts.join("/")
+  if rooted {
+    url_prefix + "/" + joined
+  } else {
+    url_prefix + joined
+  }
 }
 
 ///|

@@ -14,6 +14,8 @@ pub(all) suberror AssetError {
   InvalidTilemap(path~ : String, reason~ : String)
   /// The scope owning this load was unloaded before it completed.
   Unloaded(path~ : String)
+  /// `Load::result()` was called while the load is still in progress.
+  Pending(path~ : String)
 }
 
 ///|
@@ -30,6 +32,7 @@ pub impl Show for AssetError with fn output(self, logger) {
       logger.write_string("invalid tilemap (\{path}): \{reason}")
     Unloaded(path~) =>
       logger.write_string("asset scope unloaded while loading: \{path}")
+    Pending(path~) => logger.write_string("asset still loading: \{path}")
   }
 }
 
@@ -66,6 +69,7 @@ pub(open) trait AssetLoader {
 /// scope frees resources that are no longer retained by any other active scope.
 #derive(Debug, Eq, Hash)
 pub struct Scope {
+  priv manager_id : Int32
   priv id : Int32
   name : String
 }
@@ -207,13 +211,18 @@ pub struct Load[T] {
 ///|
 fn[T] Load::pending(path : String, progress_fn? : () -> Double) -> Load[T] {
   let state : Ref[LoadState[T]] = Ref(Pending)
-  let pfn = progress_fn.unwrap_or(() => {
-    match state.val {
-      Pending => 0.0
-      Ready(_) | Failed(_) => 1.0
-    }
-  })
+  // Does not capture `Load` itself, avoiding reference cycles on RC backends.
+  let pfn = progress_fn.unwrap_or(() => 0.0)
   { path, state, callbacks: [], progress_fn: pfn, }
+}
+
+///|
+fn[T] Load::progress(self : Load[T]) -> Double {
+  if self.is_done() {
+    1.0
+  } else {
+    (self.progress_fn)().clamp(min=0.0, max=0.99)
+  }
 }
 
 ///|
@@ -300,12 +309,12 @@ pub fn[T] Load::on_complete(
 
 ///|
 /// Return the loaded asset synchronously or raise `AssetError` if failed or
-/// still pending (`Unloaded`).
+/// still pending (`Pending`).
 pub fn[T] Load::result(self : Load[T]) -> T raise AssetError {
   match self.state.val {
     Ready(v) => v
     Failed(err) => raise err
-    Pending => raise Unloaded(path=self.path)
+    Pending => raise Pending(path=self.path)
   }
 }
 

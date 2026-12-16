@@ -132,3 +132,28 @@ test "corrupt base64, zlib and gzip streams raise MapError" {
   // Exceeding max_output limit
   assert_true(raises(() => inflate_zlib(good_zlib, max_output=10)))
 }
+
+///|
+test "genuine RFC 1951 BTYPE=10 dynamic Huffman zlib and gzip streams" {
+  let z_raw = decode_base64(
+    "eNrtkP9rzlEUx9VKKSKaiHgb03B62mf22LfG7AumVgvR5Nv9fJ7zbHf7PPc+u/c+2kYWkUUppZRSREREKaWUUkQTkZVSSilFRESU2t3Ir/sHPr+d9znv9zmnV6tCm9aqUTpCRjgBvZcNdNjNkbPoYc5b2IgVW4KInNTKF4ZVxrvysRhTQmXgZMw54b35guG/HbZOhDGn0NyvRE5G2FDIZnNCwRlmi7JN65oQ1KQDNG7paG+pD8qXQVgrOxVslzbO7w+lQ6Qz3uw0soZ7C6wcYnZ+aBHLHgYT/OOCoAmSoAh2/HqsVaff8D9thPHS9udCHf+L9hL6CAOEckJAqCCsJFQS0oRVhCpCNaGGsIiwhtBAWExYQigl7CIsJSxPoTVhl7BL2CXsEnYJuwnYTavYtv/8w48z0tsHLz7+PKt656HLT77Orttz5Oqz73NXR0PXX/ycvzZ7/ObI74XN8sStV39K1scnb7+eVLpRn7rzpqiszZy++3byivbCmXvvpqQ29529/35qsHXfuQcfpld2HLjw6NPMqh0HLw1/Ka7dffjK029z6sOj157/mNfAx268/LWgqWsU3NuJSQ==",
+  )
+  let g_raw = decode_base64(
+    "H4sIAAAAAAAA/+2Q/2vOURTH1UopIpqIeBvTcHraZ/bYt8bsC6ZWC9Hk2/18nvNsd/s89z679z7aRhaRRSmllFJEREQppZRSRBORlVJKKUVERJTa3civ+wc+v533Oe/3OadXq0Kb1qpROkJGOAG9lw102M2Rs+hhzlvYiBVbgoic1MoXhlXGu/KxGFNCZeBkzDnhvfmC4b8dtk6EMafQ3K9ETkbYUMhmc0LBGWaLsk3rmhDUpAM0bulob6kPypdBWCs7FWyXNs7vD6VDpDPe7DSyhnsLrBxidn5oEcseBhP844KgCZKgCHb8eqxVp9/wP22E8dL250Id/4v2EvoIA4RyQkCoIKwkVBLShFWEKkI1oYawiLCG0EBYTFhCKCXsIiwlLE+hNWGXsEvYJewSdgm7CdhNq9i2//zDjzPS2wcvPv48q3rnoctPvs6u23Pk6rPvc1dHQ9df/Jy/Nnv85sjvhc3yxK1Xf0rWxydvv55UulGfuvOmqKzNnL77dvKK9sKZe++mpDb3nb3/fmqwdd+5Bx+mV3YcuPDo08yqHQcvDX8prt19+MrTb3Pqw6PXnv+Y18DHbrz8taCpaxSxIazN6AcAAA==",
+  )
+  // Verify the deflate block header actually uses BTYPE=10 (dynamic Huffman).
+  assert_eq((z_raw[2].to_int() >> 1) & 3, 2)
+  assert_eq((g_raw[10].to_int() >> 1) & 3, 2)
+  let out_z = inflate_zlib(z_raw)
+  let out_g = inflate_gzip(g_raw)
+  assert_eq(out_z.length(), 2024)
+  assert_eq(out_z, out_g)
+  assert_eq(
+    bytes_to_ascii(Bytes::from_array(out_z.to_array()[:64].to_owned())),
+    "In MoonBit, data over objects keeps scenes, actions, render plan",
+  )
+  // Verify the trailing 128 varied bytes `(i * 37 + 13) % 256`.
+  for i in 0..<128 {
+    assert_eq(out_z[2024 - 128 + i].to_int(), (i * 37 + 13) % 256)
+  }
+}

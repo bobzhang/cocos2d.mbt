@@ -441,8 +441,9 @@ pub fn TileMap::cell_at(self : TileMap, p : @math.Vec2) -> (Int32, Int32)? {
 
 ///|
 /// An object's position in world coordinates: its bottom-left corner (or
-/// the point itself, for point objects). Tiled measures rectangles from
-/// their top-left corner but tile objects from their bottom-left.
+/// the point itself, for point objects). Tiled measures orthogonal rectangles
+/// from their top-left corner, orthogonal tile objects from their bottom-left,
+/// and isometric tile objects from their bottom-center.
 pub fn TileMap::object_pos(self : TileMap, o : MapObject) -> @math.Vec2 {
   let size = self.pixel_size()
   match self.orientation {
@@ -451,9 +452,28 @@ pub fn TileMap::object_pos(self : TileMap, o : MapObject) -> @math.Vec2 {
       let th = self.tile_size.height
       let top_x = self.height.to_double() * (tw / 2.0)
       let top_y = size.height
-      {
-        x: top_x + (o.x - o.y) * (tw / (2.0 * th)),
-        y: top_y - (o.x + o.y) * 0.5,
+      let iso = (ox : Double, oy : Double) => {
+        @math.Vec2(
+          top_x + (ox - oy) * (tw / (2.0 * th)),
+          top_y - (ox + oy) * 0.5,
+        )
+      }
+      match o.gid {
+        // Tiled anchors isometric tile objects at their bottom-center.
+        Some(_) => {
+          let p = iso(o.x, o.y)
+          { x: p.x - o.width / 2.0, y: p.y, }
+        }
+        None =>
+          if o.point || (o.width == 0.0 && o.height == 0.0) {
+            iso(o.x, o.y)
+          } else {
+            // Bottom-left of the world bounding box of the isometric rectangle
+            // spanning (o.x..o.x+o.width, o.y..o.y+o.height).
+            let left = iso(o.x, o.y + o.height)
+            let bottom = iso(o.x + o.width, o.y + o.height)
+            { x: left.x, y: bottom.y, }
+          }
       }
     }
     _ =>

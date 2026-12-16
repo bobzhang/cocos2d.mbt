@@ -273,6 +273,22 @@ test "external .tsj tilesets resolve relative images and properties" {
   let g = m.tile_layer("g").unwrap()
   assert_eq(m.flag(g, 0, 0, "solid"), false)
   assert_eq(m.flag(g, 1, 0, "solid"), true)
+  // Leading `/` and URL scheme `https://` are preserved when resolving `.tsj` images.
+  let abs_map =
+    #|{"width":1,"height":1,"tilewidth":16,"tileheight":16,
+    #| "tilesets":[
+    #|   {"firstgid":1,"source":"/maps/sub/terrain.tsj"},
+    #|   {"firstgid":10,"source":"https://cdn.example.com/maps/sub/terrain.tsj"}],
+    #| "layers":[{"type":"tilelayer","name":"g","width":1,"height":1,"data":[1]}]}
+  let m_abs = @tilemap.parse_tiled(abs_map, tilesets={
+    "/maps/sub/terrain.tsj": tsj_json,
+    "https://cdn.example.com/maps/sub/terrain.tsj": tsj_json,
+  })
+  assert_eq(m_abs.tilesets[0].image, "/maps/img/terrain.png")
+  assert_eq(
+    m_abs.tilesets[1].image,
+    "https://cdn.example.com/maps/img/terrain.png",
+  )
 }
 
 ///|
@@ -378,6 +394,20 @@ test "isometric map geometry, cell_at round-trip, golden frame, and culling" {
   // Object at Tiled (th/2, th/2) maps to center of cell (0, 0).
   let o = m.objects("objs")[0]
   assert_eq(m.object_pos(o), m.cell_rect(0, 0).center())
+  // Isometric tile object (anchored bottom-center) and rectangle object (dimensions).
+  let iso_objs_src =
+    #|{"width":3,"height":2,"tilewidth":20,"tileheight":10,"orientation":"isometric",
+    #| "tilesets":[{"firstgid":1,"name":"iso","image":"iso.png",
+    #|   "imagewidth":20,"imageheight":10,"tilewidth":20,"tileheight":10,"columns":1,"tilecount":1}],
+    #| "layers":[{"type":"objectgroup","name":"objs","objects":[
+    #|   {"id":1,"name":"tile","gid":1,"x":10,"y":10,"width":20,"height":10},
+    #|   {"id":2,"name":"rect","x":0,"y":0,"width":10,"height":10}]}]}
+  let mo = @tilemap.parse_tiled(iso_objs_src)
+  let tile_obj = mo.objects("objs")[0]
+  let rect_obj = mo.objects("objs")[1]
+  // Both occupy cell (0, 0) whose origin is (10, 15).
+  assert_eq(mo.object_pos(tile_obj), mo.cell_rect(0, 0).origin)
+  assert_eq(mo.object_pos(rect_obj), mo.cell_rect(0, 0).origin)
   // Golden frame of the isometric map (5 non-empty tiles).
   let s = @scene.Scene::new()
   let _ = @tilemap.spawn_layers(s, m, [@arena.Handle::from_raw(0)])
@@ -390,6 +420,35 @@ test "isometric map geometry, cell_at round-trip, golden frame, and culling" {
       #|AAAAAAAAAA
       #|....AAAAAA
       #|....AAAA..
+    ),
+  )
+  // Overlapping wide isometric tiles draw in depth-diagonal order (`col + row`),
+  // left-to-right within each diagonal: (0,0), (0,1), (1,0), (1,1), (2,0), (2,1).
+  let wide_iso =
+    #|{"width":3,"height":2,"tilewidth":20,"tileheight":10,"orientation":"isometric",
+    #| "tilesets":[{"firstgid":1,"name":"wide","image":"w.png",
+    #|   "imagewidth":40,"imageheight":10,"tilewidth":40,"tileheight":10,"columns":1,"tilecount":1}],
+    #| "layers":[{"type":"tilelayer","name":"g","width":3,"height":2,"data":[1,1,1, 1,1,1]}]}
+  let mw = @tilemap.parse_tiled(wide_iso)
+  let sw = @scene.Scene::new()
+  let _ = @tilemap.spawn_layers(sw, mw, [@arena.Handle::from_raw(0)])
+  let draw_origins = sw
+    .draw_commands()
+    .filter_map(c => {
+      match c {
+        Quad(_, q) => Some((q[0].x, q[0].y))
+        _ => None
+      }
+    })
+  // Depth diagonals:
+  // d=0: (0,0)=(10,15)
+  // d=1: (0,1)=(0,10), (1,0)=(20,10)
+  // d=2: (1,1)=(10,5), (2,0)=(30,5)
+  // d=3: (2,1)=(20,0)
+  debug_inspect(
+    draw_origins,
+    content=(
+      #|[(10, 15), (0, 10), (20, 10), (10, 5), (30, 5), (20, 0)]
     ),
   )
   // Viewport culling on isometric map: top-left sub-viewport sees fewer tiles.

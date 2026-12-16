@@ -247,6 +247,18 @@ pub impl @scene.Draw for TileLayerView with fn draw(self, ctx) {
     return
   }
   match self.map.orientation {
+    Isometric =>
+      // Painter's order: draw along increasing depth diagonals `d = col + row`
+      // (back to front), left to right (`col` increasing) within each diagonal,
+      // so overlapping wide tiles always paint in true depth order.
+      for d in (c0 + r0)..<=(c1 + r1) {
+        let col_lo = if c0 > d - r1 { c0 } else { d - r1 }
+        let col_hi = if c1 < d - r0 { c1 } else { d - r0 }
+        for col in col_lo..<=col_hi {
+          let row = d - col
+          self.draw_cell(ctx, col, row, color, vis)
+        }
+      }
     Staggered(axis=X, index~) =>
       // Painter's order: within each row, non-staggered columns sit higher
       // (further back) than staggered columns, so draw them first.

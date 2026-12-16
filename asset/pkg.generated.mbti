@@ -29,6 +29,7 @@ pub(all) suberror AssetError {
   InvalidFont(path~ : String, reason~ : String)
   InvalidTilemap(path~ : String, reason~ : String)
   Unloaded(path~ : String)
+  Pending(path~ : String)
 }
 pub impl Show for AssetError
 

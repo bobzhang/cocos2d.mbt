@@ -1,4 +1,7 @@
 ///|
+let next_manager_id : Ref[Int32] = Ref(1)
+
+///|
 priv struct Waiter[T] {
   scope_id : Int32
   on_done : (T) -> Unit
@@ -15,6 +18,9 @@ priv enum EntryState[T] {
 priv struct TextEntry {
   mut state : EntryState[String]
   scopes : Map[Int32, Unit]
+  /// Scopes that explicitly requested this path via `load_text` (not only as
+  /// an internal compound descriptor).
+  direct_scopes : Map[Int32, Unit]
   mut cancelled : Bool
 }
 
@@ -24,6 +30,12 @@ priv struct TextureEntry {
   scopes : Map[Int32, Unit]
   owned : Bool
   mut cancelled : Bool
+}
+
+///|
+priv struct RetiredTexture {
+  scopes : Map[Int32, Unit]
+  handle : @arena.Handle[@render.Texture]
 }
 
 ///|
@@ -48,19 +60,49 @@ priv struct TrackedLoad {
 ///|
 priv struct ScopeRecord {
   scope : Scope
-  loads : Array[TrackedLoad]
+  mut settled_count : Int32
+  settled_errors : Array[AssetError]
+  pending : Array[TrackedLoad]
+}
+
+///|
+/// Move any settled tracked loads out of `pending` into `settled_count` /
+/// `settled_errors` so long-lived scopes never accumulate dead closures.
+fn ScopeRecord::prune(self : ScopeRecord) -> Unit {
+  if self.pending.is_empty() {
+    return
+  }
+  let still_pending : Array[TrackedLoad] = []
+  for item in self.pending {
+    if (item.is_done)() {
+      self.settled_count += 1
+      if (item.error)() is Some(err) {
+        self.settled_errors.push(err)
+      }
+    } else {
+      still_pending.push(item)
+    }
+  }
+  self.pending.clear()
+  for item in still_pending {
+    self.pending.push(item)
+  }
 }
 
 ///|
 /// Scoped, deduplicating asset manager. Backed by any `&AssetLoader`
 /// (`WebGpu`, `NativeGpu`, or a fake loader in tests).
 pub struct Assets {
+  priv manager_id : Int32
   priv loader : &AssetLoader
   priv mut next_scope : Int32
   priv scopes_by_id : Map[Int32, ScopeRecord]
   priv scopes_by_name : Map[String, Int32]
   priv texts : Map[String, TextEntry]
   priv textures : Map[String, TextureEntry]
+  /// Replaced texture handles kept alive until all scopes that originally
+  /// retained them have unloaded.
+  priv retired : Array[RetiredTexture]
   priv atlases : Map[String, CompoundEntry[AtlasAsset]]
   priv fonts : Map[String, CompoundEntry[FontAsset]]
   priv tilemaps : Map[String, CompoundEntry[TileMapAsset]]
@@ -68,17 +110,29 @@ pub struct Assets {
 
 ///|
 pub fn Assets::new(loader : &AssetLoader) -> Assets {
+  let manager_id = next_manager_id.val
+  next_manager_id.val += 1
   {
+    manager_id,
     loader,
     next_scope: 1,
     scopes_by_id: Map([]),
     scopes_by_name: Map([]),
     texts: Map([]),
     textures: Map([]),
+    retired: [],
     atlases: Map([]),
     fonts: Map([]),
     tilemaps: Map([]),
   }
+}
+
+///|
+fn Assets::scope_record(self : Assets, scope : Scope) -> ScopeRecord? {
+  if scope.manager_id != self.manager_id {
+    return None
+  }
+  self.scopes_by_id.get(scope.id)
 }
 
 ///|
@@ -92,15 +146,20 @@ pub fn Assets::scope(self : Assets, name : String) -> Scope {
   }
   let id = self.next_scope
   self.next_scope += 1
-  let scope : Scope = { id, name, }
-  self.scopes_by_id[id] = { scope, loads: [], }
+  let scope : Scope = { manager_id: self.manager_id, id, name, }
+  self.scopes_by_id[id] = {
+    scope,
+    settled_count: 0,
+    settled_errors: [],
+    pending: [],
+  }
   self.scopes_by_name[name] = id
   scope
 }
 
 ///|
 pub fn Assets::is_active(self : Assets, scope : Scope) -> Bool {
-  self.scopes_by_id.contains(scope.id)
+  scope.manager_id == self.manager_id && self.scopes_by_id.contains(scope.id)
 }
 
 ///|
@@ -114,50 +173,44 @@ pub fn Assets::active_scopes(self : Assets) -> Array[String] {
 
 ///|
 /// Loading progress for `scope` in `0.0..=1.0`. An active scope with no loads
-/// reports `1.0`; an unloaded scope reports `0.0`.
+/// reports `1.0`; an unloaded or foreign scope reports `0.0`.
 pub fn Assets::progress(self : Assets, scope : Scope) -> Double {
-  guard self.scopes_by_id.get(scope.id) is Some(rec) else { return 0.0 }
-  if rec.loads.is_empty() {
+  guard self.scope_record(scope) is Some(rec) else { return 0.0 }
+  rec.prune()
+  let total = rec.settled_count + rec.pending.length()
+  if total == 0 {
     return 1.0
   }
-  let mut sum = 0.0
-  for item in rec.loads {
+  let mut sum = rec.settled_count.to_double()
+  for item in rec.pending {
     sum += (item.progress)()
   }
-  (sum / rec.loads.length().to_double()).clamp(min=0.0, max=1.0)
+  (sum / total.to_double()).clamp(min=0.0, max=1.0)
 }
 
 ///|
 /// Whether every load started in `scope` has finished (ready or failed).
-/// Returns `false` if `scope` has been unloaded.
+/// Returns `false` if `scope` has been unloaded or belongs to another manager.
 pub fn Assets::ready(self : Assets, scope : Scope) -> Bool {
-  guard self.scopes_by_id.get(scope.id) is Some(rec) else { return false }
-  rec.loads.iter().all(item => (item.is_done)())
+  guard self.scope_record(scope) is Some(rec) else { return false }
+  rec.prune()
+  rec.pending.is_empty()
 }
 
 ///|
 /// All errors recorded by loads in `scope`.
 pub fn Assets::errors(self : Assets, scope : Scope) -> Array[AssetError] {
-  guard self.scopes_by_id.get(scope.id) is Some(rec) else { return [] }
-  let out = []
-  for item in rec.loads {
-    if (item.error)() is Some(e) {
-      out.push(e)
-    }
-  }
-  out
+  guard self.scope_record(scope) is Some(rec) else { return [] }
+  rec.prune()
+  rec.settled_errors.copy()
 }
 
 ///|
 /// The first error recorded by any load in `scope`, if any.
 pub fn Assets::first_error(self : Assets, scope : Scope) -> AssetError? {
-  guard self.scopes_by_id.get(scope.id) is Some(rec) else { return None }
-  for item in rec.loads {
-    if (item.error)() is Some(e) {
-      return Some(e)
-    }
-  }
-  None
+  guard self.scope_record(scope) is Some(rec) else { return None }
+  rec.prune()
+  rec.settled_errors.get(0)
 }
 
 ///|
@@ -181,13 +234,21 @@ pub async fn[E] Assets::wait_scope(
 
 ///|
 fn[T] Assets::track(self : Assets, scope : Scope, load : Load[T]) -> Unit {
-  if self.scopes_by_id.get(scope.id) is Some(rec) {
-    rec.loads.push({
-      is_done: () => load.is_done(),
-      progress: () => (load.progress_fn)(),
-      error: () => load.error(),
-      fail_unloaded: () => load.reject(Unloaded(path=load.path)),
-    })
+  if self.scope_record(scope) is Some(rec) {
+    rec.prune()
+    if load.is_done() {
+      rec.settled_count += 1
+      if load.error() is Some(err) {
+        rec.settled_errors.push(err)
+      }
+    } else {
+      rec.pending.push({
+        is_done: () => load.is_done(),
+        progress: () => load.progress(),
+        error: () => load.error(),
+        fail_unloaded: () => load.reject(Unloaded(path=load.path)),
+      })
+    }
   }
 }
 
@@ -201,7 +262,28 @@ fn[T] release_compound_map(
     entry.scopes.remove(scope_id)
     if entry.scopes.is_empty() {
       entry.cancelled = true
+      if entry.state is Loading(waiters) {
+        waiters.clear()
+      }
       drop.push(path)
+    }
+  }
+  for path in drop {
+    cache.remove(path)
+  }
+}
+
+///|
+fn[T] evict_compounds_using_texture(
+  cache : Map[String, CompoundEntry[T]],
+  tex_path : String,
+) -> Unit {
+  let drop : Array[String] = []
+  for path, entry in cache {
+    if entry.dep_textures.contains(tex_path) {
+      if entry.state is Loaded(_) {
+        drop.push(path)
+      }
     }
   }
   for path in drop {
@@ -214,16 +296,17 @@ fn[T] release_compound_map(
 /// alive; resources that belonged only to `scope` are evicted and their GPU
 /// textures destroyed (including in-flight textures when their callbacks arrive).
 pub fn Assets::unload(self : Assets, scope : Scope) -> Unit {
-  guard self.scopes_by_id.get(scope.id) is Some(rec) else { return }
+  guard self.scope_record(scope) is Some(rec) else { return }
   self.scopes_by_id.remove(scope.id)
   if self.scopes_by_name.get(scope.name) == Some(scope.id) {
     self.scopes_by_name.remove(scope.name)
   }
   // Fail any still-pending Load handles belonging to this scope so scripts
-  // waiting on them wake up with `Unloaded`.
-  for item in rec.loads {
+  // waiting on them wake up with `Unloaded`, then drop closure references.
+  for item in rec.pending {
     (item.fail_unloaded)()
   }
+  rec.pending.clear()
   // Release compound caches.
   release_compound_map(self.atlases, scope.id)
   release_compound_map(self.fonts, scope.id)
@@ -232,8 +315,12 @@ pub fn Assets::unload(self : Assets, scope : Scope) -> Unit {
   let drop_texts : Array[String] = []
   for path, entry in self.texts {
     entry.scopes.remove(scope.id)
+    entry.direct_scopes.remove(scope.id)
     if entry.scopes.is_empty() {
       entry.cancelled = true
+      if entry.state is Loading(waiters) {
+        waiters.clear()
+      }
       drop_texts.push(path)
     }
   }
@@ -246,14 +333,34 @@ pub fn Assets::unload(self : Assets, scope : Scope) -> Unit {
     entry.scopes.remove(scope.id)
     if entry.scopes.is_empty() {
       entry.cancelled = true
-      if entry.state is Loaded(tex) && entry.owned {
-        self.loader.destroy_texture(tex.handle)
+      match entry.state {
+        Loaded(tex) =>
+          if entry.owned {
+            self.loader.destroy_texture(tex.handle)
+          }
+        Loading(waiters) => waiters.clear()
       }
       drop_textures.push(path)
     }
   }
   for path in drop_textures {
     self.textures.remove(path)
+  }
+  // Release retired texture handles whose retaining scopes have all unloaded.
+  if !self.retired.is_empty() {
+    let keep : Array[RetiredTexture] = []
+    for item in self.retired {
+      item.scopes.remove(scope.id)
+      if item.scopes.is_empty() {
+        self.loader.destroy_texture(item.handle)
+      } else {
+        keep.push(item)
+      }
+    }
+    self.retired.clear()
+    for item in keep {
+      self.retired.push(item)
+    }
   }
 }
 
@@ -262,6 +369,13 @@ pub fn Assets::unload(self : Assets, scope : Scope) -> Unit {
 /// `load_texture` / `load_atlas` / `load_tilemap` calls for `path` reuse it,
 /// and unloading all scopes that retain it destroys the handle if `owned` is
 /// `true`.
+///
+/// If `scope` is inactive (or belongs to another `Assets` instance), an
+/// `owned` handle is destroyed immediately so it cannot leak. If `path` was
+/// already loaded under another handle, the previous handle stays alive until
+/// all scopes that retained it unload (preventing dangling handles in existing
+/// sprites/atlases/tilemaps), and cached compound assets referencing `path`
+/// are evicted so future loads pick up the replacement.
 pub fn Assets::register_texture(
   self : Assets,
   path : String,
@@ -273,28 +387,46 @@ pub fn Assets::register_texture(
   let norm = normalize_path(path)
   let tex : TextureAsset = { handle, size, }
   if !self.is_active(scope) {
+    if owned {
+      self.loader.destroy_texture(handle)
+    }
     return tex
   }
   let scopes : Map[Int32, Unit] = Map([])
   scopes[scope.id] = ()
   let mut pending_waiters : Array[Waiter[TextureAsset]] = []
   match self.textures.get(norm) {
-    Some(existing) => {
-      // If a previous entry was already loaded and owned, don't leak it.
+    Some(existing) =>
       match existing.state {
         Loaded(old) =>
-          if existing.owned && old.handle != handle {
-            self.loader.destroy_texture(old.handle)
+          if old.handle == handle {
+            existing.scopes[scope.id] = ()
+            return old
+          } else {
+            // Keep the old handle alive for every scope that retained it until
+            // those scopes unload, then destroy it if owned.
+            if existing.owned && !existing.scopes.is_empty() {
+              let old_scopes : Map[Int32, Unit] = Map([])
+              for sid, _ in existing.scopes {
+                old_scopes[sid] = ()
+              }
+              self.retired.push({ scopes: old_scopes, handle: old.handle, })
+            }
+            // Evict cached compound entries pointing at the previous texture so
+            // future compound loads build against the newly registered texture.
+            evict_compounds_using_texture(self.atlases, norm)
+            evict_compounds_using_texture(self.fonts, norm)
+            evict_compounds_using_texture(self.tilemaps, norm)
           }
         Loading(ws) => {
           existing.cancelled = true
-          pending_waiters = ws
+          pending_waiters = ws.copy()
+          ws.clear()
+          for sid, _ in existing.scopes {
+            scopes[sid] = ()
+          }
         }
       }
-      for sid, _ in existing.scopes {
-        scopes[sid] = ()
-      }
-    }
     None => ()
   }
   self.textures[norm] = { state: Loaded(tex), scopes, owned, cancelled: false, }
@@ -307,12 +439,22 @@ pub fn Assets::register_texture(
 }
 
 ///|
+/// Evict a text entry created solely for a compound asset when parsing or
+/// validating that compound fails, so a retry refetches fresh contents.
+fn Assets::evict_compound_text(self : Assets, path : String) -> Unit {
+  if self.texts.get(path) is Some(entry) && entry.direct_scopes.is_empty() {
+    self.texts.remove(path)
+  }
+}
+
+///|
 /// Internal deduplicated text loader retaining `path` for all `scope_ids`.
 fn Assets::acquire_text(
   self : Assets,
   raw_path : String,
   scope_ids : Array[Int32],
   owner_scope_id : Int32,
+  direct~ : Bool,
   on_done : (String) -> Unit,
   on_err : (AssetError) -> Unit,
 ) -> Unit {
@@ -321,6 +463,9 @@ fn Assets::acquire_text(
     Some(entry) => {
       for sid in scope_ids {
         entry.scopes[sid] = ()
+        if direct {
+          entry.direct_scopes[sid] = ()
+        }
       }
       match entry.state {
         Loaded(src) => on_done(src)
@@ -330,8 +475,12 @@ fn Assets::acquire_text(
     }
     None => {
       let scopes : Map[Int32, Unit] = Map([])
+      let direct_scopes : Map[Int32, Unit] = Map([])
       for sid in scope_ids {
         scopes[sid] = ()
+        if direct {
+          direct_scopes[sid] = ()
+        }
       }
       let waiters : Array[Waiter[String]] = [
         { scope_id: owner_scope_id, on_done, on_err, },
@@ -339,6 +488,7 @@ fn Assets::acquire_text(
       let entry : TextEntry = {
         state: Loading(waiters),
         scopes,
+        direct_scopes,
         cancelled: false,
       }
       self.texts[path] = entry
@@ -346,10 +496,13 @@ fn Assets::acquire_text(
         path,
         src => {
           if entry.cancelled || entry.scopes.is_empty() {
+            waiters.clear()
             return
           }
+          let notify = waiters.copy()
+          waiters.clear()
           entry.state = Loaded(src)
-          for w in waiters {
+          for w in notify {
             if w.scope_id < 0 || self.scopes_by_id.contains(w.scope_id) {
               (w.on_done)(src)
             }
@@ -357,11 +510,14 @@ fn Assets::acquire_text(
         },
         err => {
           if entry.cancelled {
+            waiters.clear()
             return
           }
+          let notify = waiters.copy()
+          waiters.clear()
           // Evict failed entries so a later attempt can retry.
           self.texts.remove(path)
-          for w in waiters {
+          for w in notify {
             if w.scope_id < 0 || self.scopes_by_id.contains(w.scope_id) {
               (w.on_err)(err)
             }
@@ -413,17 +569,20 @@ fn Assets::acquire_texture(
         path,
         (handle, info) => {
           if entry.cancelled || entry.scopes.is_empty() {
+            waiters.clear()
             // Every scope retaining this texture was unloaded while it was in
             // flight: free the GPU handle immediately so it never leaks.
             self.loader.destroy_texture(handle)
             return
           }
+          let notify = waiters.copy()
+          waiters.clear()
           let tex : TextureAsset = {
             handle,
             size: @math.Size(info.width.to_double(), info.height.to_double()),
           }
           entry.state = Loaded(tex)
-          for w in waiters {
+          for w in notify {
             if w.scope_id < 0 || self.scopes_by_id.contains(w.scope_id) {
               (w.on_done)(tex)
             }
@@ -431,10 +590,13 @@ fn Assets::acquire_texture(
         },
         err => {
           if entry.cancelled {
+            waiters.clear()
             return
           }
+          let notify = waiters.copy()
+          waiters.clear()
           self.textures.remove(path)
-          for w in waiters {
+          for w in notify {
             if w.scope_id < 0 || self.scopes_by_id.contains(w.scope_id) {
               (w.on_err)(err)
             }
@@ -473,15 +635,14 @@ fn[T] compound_scope_ids(entry : CompoundEntry[T]) -> Array[Int32] {
 }
 
 ///|
-fn[T] compound_progress(entry : CompoundEntry[T], load : Load[T]) -> Double {
-  if load.is_done() {
-    return 1.0
-  }
+fn[T] compound_progress(entry : CompoundEntry[T]) -> Double {
   if entry.total_steps <= 0 {
     return 0.0
   }
-  let p = entry.done_steps.to_double() / entry.total_steps.to_double()
-  p.clamp(min=0.0, max=0.99)
+  (entry.done_steps.to_double() / entry.total_steps.to_double()).clamp(
+    min=0.0,
+    max=0.99,
+  )
 }
 
 ///|
@@ -498,9 +659,14 @@ pub fn Assets::load_text(
   }
   let load : Load[String] = Load::pending(norm)
   self.track(scope, load)
-  self.acquire_text(norm, [scope.id], scope.id, src => load.resolve(src), err => {
-    load.reject(err)
-  })
+  self.acquire_text(
+    norm,
+    [scope.id],
+    scope.id,
+    direct=true,
+    src => load.resolve(src),
+    err => load.reject(err),
+  )
   load
 }
 
@@ -545,14 +711,9 @@ pub fn Assets::load_atlas(
           load
         }
         Loading(waiters) => {
-          let load_ref : Ref[Load[AtlasAsset]?] = Ref(None)
           let load : Load[AtlasAsset] = Load::pending(norm, progress_fn=() => {
-            match load_ref.val {
-              Some(l) => compound_progress(entry, l)
-              None => 0.0
-            }
+            compound_progress(entry)
           })
-          load_ref.val = Some(load)
           self.track(scope, load)
           waiters.push({
             scope_id: scope.id,
@@ -576,14 +737,9 @@ pub fn Assets::load_atlas(
         done_steps: 0,
         cancelled: false,
       }
-      let load_ref : Ref[Load[AtlasAsset]?] = Ref(None)
       let load : Load[AtlasAsset] = Load::pending(norm, progress_fn=() => {
-        match load_ref.val {
-          Some(l) => compound_progress(entry, l)
-          None => 0.0
-        }
+        compound_progress(entry)
       })
-      load_ref.val = Some(load)
       waiters.push({
         scope_id: scope.id,
         on_done: a => load.resolve(a),
@@ -591,12 +747,20 @@ pub fn Assets::load_atlas(
       })
       self.atlases[norm] = entry
       self.track(scope, load)
-      let fail_entry = (err : AssetError) => {
+      let fail_entry = (err : AssetError, evict_texts : Bool) => {
         if entry.cancelled {
+          waiters.clear()
           return
         }
+        let notify = waiters.copy()
+        waiters.clear()
         self.atlases.remove(norm)
-        for w in waiters {
+        if evict_texts {
+          for p in entry.dep_texts {
+            self.evict_compound_text(p)
+          }
+        }
+        for w in notify {
           if self.scopes_by_id.contains(w.scope_id) {
             (w.on_err)(err)
           }
@@ -606,6 +770,7 @@ pub fn Assets::load_atlas(
         norm,
         compound_scope_ids(entry),
         -1,
+        direct=false,
         src => {
           if entry.cancelled || entry.scopes.is_empty() {
             return
@@ -613,12 +778,15 @@ pub fn Assets::load_atlas(
           entry.done_steps += 1
           let atlas = @atlas.parse_texturepacker(src) catch {
             err => {
-              fail_entry(InvalidAtlas(path=norm, reason="\{err}"))
+              fail_entry(InvalidAtlas(path=norm, reason="\{err}"), true)
               return
             }
           }
           if atlas.image.is_empty() {
-            fail_entry(InvalidAtlas(path=norm, reason="meta.image is missing"))
+            fail_entry(
+              InvalidAtlas(path=norm, reason="meta.image is missing"),
+              true,
+            )
             return
           }
           let img_path = resolve_path(norm, atlas.image)
@@ -632,18 +800,20 @@ pub fn Assets::load_atlas(
                 return
               }
               entry.done_steps += 1
+              let notify = waiters.copy()
+              waiters.clear()
               let asset : AtlasAsset = { atlas, texture, }
               entry.state = Loaded(asset)
-              for w in waiters {
+              for w in notify {
                 if self.scopes_by_id.contains(w.scope_id) {
                   (w.on_done)(asset)
                 }
               }
             },
-            err => fail_entry(err),
+            err => fail_entry(err, false),
           )
         },
-        err => fail_entry(err),
+        err => fail_entry(err, false),
       )
       load
     }
@@ -672,14 +842,9 @@ pub fn Assets::load_font(
           load
         }
         Loading(waiters) => {
-          let load_ref : Ref[Load[FontAsset]?] = Ref(None)
           let load : Load[FontAsset] = Load::pending(norm, progress_fn=() => {
-            match load_ref.val {
-              Some(l) => compound_progress(entry, l)
-              None => 0.0
-            }
+            compound_progress(entry)
           })
-          load_ref.val = Some(load)
           self.track(scope, load)
           waiters.push({
             scope_id: scope.id,
@@ -703,14 +868,9 @@ pub fn Assets::load_font(
         done_steps: 0,
         cancelled: false,
       }
-      let load_ref : Ref[Load[FontAsset]?] = Ref(None)
       let load : Load[FontAsset] = Load::pending(norm, progress_fn=() => {
-        match load_ref.val {
-          Some(l) => compound_progress(entry, l)
-          None => 0.0
-        }
+        compound_progress(entry)
       })
-      load_ref.val = Some(load)
       waiters.push({
         scope_id: scope.id,
         on_done: f => load.resolve(f),
@@ -719,13 +879,21 @@ pub fn Assets::load_font(
       self.fonts[norm] = entry
       self.track(scope, load)
       let failed = Ref(false)
-      let fail_entry = (err : AssetError) => {
+      let fail_entry = (err : AssetError, evict_texts : Bool) => {
         if entry.cancelled || failed.val {
+          waiters.clear()
           return
         }
         failed.val = true
+        let notify = waiters.copy()
+        waiters.clear()
         self.fonts.remove(norm)
-        for w in waiters {
+        if evict_texts {
+          for p in entry.dep_texts {
+            self.evict_compound_text(p)
+          }
+        }
+        for w in notify {
           if self.scopes_by_id.contains(w.scope_id) {
             (w.on_err)(err)
           }
@@ -735,6 +903,7 @@ pub fn Assets::load_font(
         norm,
         compound_scope_ids(entry),
         -1,
+        direct=false,
         src => {
           if entry.cancelled || entry.scopes.is_empty() || failed.val {
             return
@@ -742,13 +911,14 @@ pub fn Assets::load_font(
           entry.done_steps += 1
           let font = @text.parse_bmfont(src) catch {
             err => {
-              fail_entry(InvalidFont(path=norm, reason="\{err}"))
+              fail_entry(InvalidFont(path=norm, reason="\{err}"), true)
               return
             }
           }
           if font.pages.is_empty() {
             fail_entry(
               InvalidFont(path=norm, reason="font has no page entries"),
+              true,
             )
             return
           }
@@ -757,6 +927,7 @@ pub fn Assets::load_font(
             if file.is_empty() {
               fail_entry(
                 InvalidFont(path=norm, reason="page \{i} has no image file"),
+                true,
               )
               return
             }
@@ -784,21 +955,23 @@ pub fn Assets::load_font(
                 entry.done_steps += 1
                 remaining.val -= 1
                 if remaining.val == 0 {
+                  let notify = waiters.copy()
+                  waiters.clear()
                   let pages = slots.map(s => s.unwrap())
                   let asset : FontAsset = { font, pages, }
                   entry.state = Loaded(asset)
-                  for w in waiters {
+                  for w in notify {
                     if self.scopes_by_id.contains(w.scope_id) {
                       (w.on_done)(asset)
                     }
                   }
                 }
               },
-              err => fail_entry(err),
+              err => fail_entry(err, false),
             )
           }
         },
-        err => fail_entry(err),
+        err => fail_entry(err, false),
       )
       load
     }
@@ -828,14 +1001,9 @@ pub fn Assets::load_tilemap(
           load
         }
         Loading(waiters) => {
-          let load_ref : Ref[Load[TileMapAsset]?] = Ref(None)
           let load : Load[TileMapAsset] = Load::pending(norm, progress_fn=() => {
-            match load_ref.val {
-              Some(l) => compound_progress(entry, l)
-              None => 0.0
-            }
+            compound_progress(entry)
           })
-          load_ref.val = Some(load)
           self.track(scope, load)
           waiters.push({
             scope_id: scope.id,
@@ -859,14 +1027,9 @@ pub fn Assets::load_tilemap(
         done_steps: 0,
         cancelled: false,
       }
-      let load_ref : Ref[Load[TileMapAsset]?] = Ref(None)
       let load : Load[TileMapAsset] = Load::pending(norm, progress_fn=() => {
-        match load_ref.val {
-          Some(l) => compound_progress(entry, l)
-          None => 0.0
-        }
+        compound_progress(entry)
       })
-      load_ref.val = Some(load)
       waiters.push({
         scope_id: scope.id,
         on_done: m => load.resolve(m),
@@ -875,13 +1038,21 @@ pub fn Assets::load_tilemap(
       self.tilemaps[norm] = entry
       self.track(scope, load)
       let failed = Ref(false)
-      let fail_entry = (err : AssetError) => {
+      let fail_entry = (err : AssetError, evict_texts : Bool) => {
         if entry.cancelled || failed.val {
+          waiters.clear()
           return
         }
         failed.val = true
+        let notify = waiters.copy()
+        waiters.clear()
         self.tilemaps.remove(norm)
-        for w in waiters {
+        if evict_texts {
+          for p in entry.dep_texts {
+            self.evict_compound_text(p)
+          }
+        }
+        for w in notify {
           if self.scopes_by_id.contains(w.scope_id) {
             (w.on_err)(err)
           }
@@ -891,9 +1062,11 @@ pub fn Assets::load_tilemap(
         if entry.cancelled || entry.scopes.is_empty() || failed.val {
           return
         }
+        let notify = waiters.copy()
+        waiters.clear()
         let asset : TileMapAsset = { map, textures, }
         entry.state = Loaded(asset)
-        for w in waiters {
+        for w in notify {
           if self.scopes_by_id.contains(w.scope_id) {
             (w.on_done)(asset)
           }
@@ -908,7 +1081,7 @@ pub fn Assets::load_tilemap(
         }
         let map = @tilemap.parse_tiled(map_src, tilesets=tsj_map) catch {
           err => {
-            fail_entry(InvalidTilemap(path=norm, reason="\{err}"))
+            fail_entry(InvalidTilemap(path=norm, reason="\{err}"), true)
             return
           }
         }
@@ -924,6 +1097,7 @@ pub fn Assets::load_tilemap(
                 path=norm,
                 reason="tileset \"\{ts.name}\" has no image",
               ),
+              true,
             )
             return
           }
@@ -951,7 +1125,7 @@ pub fn Assets::load_tilemap(
                 finish_map(map, slots.map(s => s.unwrap()))
               }
             },
-            err => fail_entry(err),
+            err => fail_entry(err, false),
           )
         }
       }
@@ -959,6 +1133,7 @@ pub fn Assets::load_tilemap(
         norm,
         compound_scope_ids(entry),
         -1,
+        direct=false,
         map_src => {
           if entry.cancelled || entry.scopes.is_empty() || failed.val {
             return
@@ -966,7 +1141,7 @@ pub fn Assets::load_tilemap(
           entry.done_steps += 1
           let externals = @tilemap.external_tilesets(map_src) catch {
             err => {
-              fail_entry(InvalidTilemap(path=norm, reason="\{err}"))
+              fail_entry(InvalidTilemap(path=norm, reason="\{err}"), true)
               return
             }
           }
@@ -986,6 +1161,7 @@ pub fn Assets::load_tilemap(
                   path=norm,
                   reason="external XML tileset \"\{ext_rel}\" isn't supported; export as JSON (.tsj)",
                 ),
+                true,
               )
               return
             }
@@ -995,6 +1171,7 @@ pub fn Assets::load_tilemap(
               ext_path,
               sids,
               -1,
+              direct=false,
               tsj_src => {
                 if entry.cancelled || entry.scopes.is_empty() || failed.val {
                   return
@@ -1006,11 +1183,11 @@ pub fn Assets::load_tilemap(
                   load_tileset_images(map_src, tsj_map)
                 }
               },
-              err => fail_entry(err),
+              err => fail_entry(err, false),
             )
           }
         },
-        err => fail_entry(err),
+        err => fail_entry(err, false),
       )
       load
     }
