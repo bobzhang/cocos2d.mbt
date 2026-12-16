@@ -20,10 +20,31 @@ priv struct Art {
 }
 
 ///|
+priv struct Sfx {
+  audio : @app.Audio
+  launch : @app.Sound
+  burst : @app.Sound
+}
+
+///|
 /// One firework: fly to `target` leaving a trail, then burst.
-fn launch(d : Show, art : Art, rng : @random.Rand, target : @math.Vec2) -> Unit {
+fn launch(
+  d : Show,
+  art : Art,
+  sfx : Sfx,
+  rng : @random.Rand,
+  target : @math.Vec2,
+) -> Unit {
   let hue = rng.double()
   let color = @common.hsv(hue, 0.65, 1.0)
+  let launch_pan = (target.x / design.width * 2.0 - 1.0) * 0.7
+  let launch_pitch = rng.double(min=0.9, max=1.12)
+  let _ = sfx.audio.play(
+    sfx.launch,
+    volume=0.45,
+    pitch=launch_pitch,
+    pan=launch_pan,
+  )
   let _ = d.script(() => {
     let rocket = d.scene.spawn(
       visual=Sprite(art.spark),
@@ -49,7 +70,7 @@ fn launch(d : Show, art : Art, rng : @random.Rand, target : @math.Vec2) -> Unit 
       d.next_frame()
     }
     d.scene.destroy(rocket)
-    burst(d, art, rng, target, hue, color)
+    burst(d, art, sfx, rng, target, hue, color)
   })
 }
 
@@ -57,11 +78,15 @@ fn launch(d : Show, art : Art, rng : @random.Rand, target : @math.Vec2) -> Unit 
 fn burst(
   d : Show,
   art : Art,
+  sfx : Sfx,
   rng : @random.Rand,
   at : @math.Vec2,
   hue : Double,
   color : @math.Color,
 ) -> Unit {
+  let pan = (at.x / design.width * 2.0 - 1.0) * 0.75
+  let pitch = rng.double(min=0.85, max=1.18)
+  let _ = sfx.audio.play(sfx.burst, volume=0.65, pitch~, pan~)
   // A bright flash.
   let flash = d.scene.spawn(visual=Sprite(art.glow), pos=at, color~)
   d.scene.node(flash).set_scale(v(3, 3))
@@ -178,12 +203,42 @@ fn main {
     }
     continue x + w + 2.0
   }
-  let _ = ui.small.spawn(
+  let audio = @app.open_audio()
+  let sfx : Sfx = {
+    audio,
+    launch: audio.create_pcm(@common.sfx_launch()),
+    burst: audio.create_pcm(@common.sfx_burst()),
+  }
+  let (hint_node, hint_label) = ui.small.spawn(
     s,
-    "TAP ANYWHERE TO LAUNCH",
+    "TAP ANYWHERE TO LAUNCH | M: MUTE",
     pos=v(240, 304),
     color=@math.Color(1, 1, 1, a=0.6),
     z=20,
+  )
+  let muted = Ref(false)
+  let _ = d.input.on(
+    Early(0),
+    ev => {
+      match ev {
+        KeyDown(Char('m'), repeat=false) => {
+          muted.val = !muted.val
+          audio.set_master_volume(if muted.val { 0.0 } else { 1.0 })
+          hint_label.set_text(
+            s,
+            hint_node,
+            if muted.val {
+              "TAP ANYWHERE TO LAUNCH | MUTED (M)"
+            } else {
+              "TAP ANYWHERE TO LAUNCH | M: MUTE"
+            },
+          )
+          Consume
+        }
+        _ => Pass
+      }
+    },
+    while_paused=true,
   )
 
   // Taps launch rockets (a `Late` listener: nothing else wants the tap).
@@ -192,7 +247,7 @@ fn main {
     match ev {
       PointerDown(pos~, ..) => {
         last_tap.val = d.time()
-        launch(d, art, rng, pos)
+        launch(d, art, sfx, rng, pos)
         Consume
       }
       _ => Pass
@@ -206,6 +261,7 @@ fn main {
         launch(
           d,
           art,
+          sfx,
           rng,
           v(rng.double(min=60, max=420), rng.double(min=170, max=280)),
         )

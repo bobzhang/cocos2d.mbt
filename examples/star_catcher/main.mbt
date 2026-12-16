@@ -18,10 +18,19 @@ fn v(x : Double, y : Double) -> @math.Vec2 {
 }
 
 ///|
+priv struct Sfx {
+  audio : @app.Audio
+  catch_ : @app.Sound
+  miss : @app.Sound
+  over : @app.Sound
+}
+
+///|
 /// Everything the game needs, created once.
 priv struct World {
   d : Game
   rng : @random.Rand
+  sfx : Sfx
   star : @scene.Image
   glow : @scene.Image
   /// Parent of everything that shakes when you miss.
@@ -128,6 +137,8 @@ fn World::caught(self : World, star : @scene.NodeId) -> Unit {
   self.phase = Playing(score=score + 1, lives~, spawner~)
   self.set_hud(score + 1, lives)
   let at = s.node(star).pos()
+  let pan = (at.x / design.width * 2.0 - 1.0) * 0.6
+  let _ = self.sfx.audio.play(self.sfx.catch_, volume=0.7, pan~)
   s.destroy(star)
   // A glow pop, a floating "+1", and a squash of the basket.
   let pop = s.spawn(parent=self.stage, visual=Sprite(self.glow), pos=at)
@@ -195,9 +206,12 @@ fn World::missed(self : World, star : @scene.NodeId) -> Unit {
     MoveBy(v(3, -2), dur=0.04),
   )
   if lives - 1 > 0 {
+    let pan = (at.x / design.width * 2.0 - 1.0) * 0.6
+    let _ = self.sfx.audio.play(self.sfx.miss, volume=0.75, pan~)
     self.phase = Playing(score~, lives=lives - 1, spawner~)
     self.set_hud(score, lives - 1)
   } else {
+    let _ = self.sfx.audio.play(self.sfx.over, volume=0.8)
     d.cancel(spawner)
     self.phase = Over
     self.set_hud(score, 0)
@@ -334,6 +348,44 @@ fn main {
     color=@math.Color::rgb8(255, 120, 120),
     z=50,
   )
+  let audio = @app.open_audio()
+  let sfx : Sfx = {
+    audio,
+    catch_: audio.create_pcm(@common.sfx_catch()),
+    miss: audio.create_pcm(@common.sfx_miss()),
+    over: audio.create_pcm(@common.sfx_game_over()),
+  }
+  let (mute_node, mute_label) = ui.small.spawn(
+    s,
+    "M: MUTE",
+    pos=v(240, 306),
+    color=@math.Color(1, 1, 1, a=0.55),
+    z=50,
+  )
+  let muted = Ref(false)
+  let _ = d.input.on(
+    Early(0),
+    ev => {
+      match ev {
+        KeyDown(Char('m'), repeat=false) => {
+          muted.val = !muted.val
+          audio.set_master_volume(if muted.val { 0.0 } else { 1.0 })
+          mute_label.set_text(
+            s,
+            mute_node,
+            if muted.val {
+              "MUTED (M)"
+            } else {
+              "M: MUTE"
+            },
+          )
+          Consume
+        }
+        _ => Pass
+      }
+    },
+    while_paused=true,
+  )
   // Game-over overlay (hidden until needed).
   let over = s.spawn(
     visual=Solid,
@@ -352,6 +404,7 @@ fn main {
   let world : World = {
     d,
     rng,
+    sfx,
     ui,
     star: img(@common.star_pixels(48), 48, Normal),
     glow,
