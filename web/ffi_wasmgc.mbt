@@ -1,19 +1,26 @@
 // WasmGC host FFI bindings for WebGL2, image loading, rAF, fetch_text, and log.
-// All binary data (vertices, indices, RGBA8 pixels, viewport/buffer sizes)
-// crosses via linear memory; callbacks cross via integer IDs + trampolines.
+// `Gl` and `JsImage` are opaque `externref` handles managed by JS/WasmGC GC
+// (no permanent host ID registries). Binary data crosses via linear memory;
+// callbacks cross via integer IDs + registered FuncRef trampolines.
 
 ///|
-type Gl = Int32
+#external
+priv type Gl
 
 ///|
-type JsImage = Int32
+#external
+priv type JsImage
 
 ///|
-fn host_gl_create(canvas_id : String) -> Int32 = "cocos_host" "gl_create"
+fn host_gl_create(canvas_id : String) -> Gl = "cocos_host" "gl_create"
+
+///|
+extern "wasm" fn gl_is_null(g : Gl) -> Bool =
+  #|(func (param externref) (result i32) (ref.is_null (local.get 0)))
 
 ///|
 fn host_gl_texture_from_pixels(
-  g : Int32,
+  g : Gl,
   slot : Int32,
   width : Int32,
   height : Int32,
@@ -25,24 +32,20 @@ fn host_gl_texture_from_pixels(
 fn host_load_image(url : String, cb_id : Int32) -> Unit = "cocos_host" "load_image"
 
 ///|
-fn host_gl_texture_from_image(
-  g : Int32,
-  slot : Int32,
-  img_id : Int32,
-) -> String = "cocos_host" "gl_texture_from_image"
+fn host_gl_texture_from_image(g : Gl, slot : Int32, img : JsImage) -> String = "cocos_host" "gl_texture_from_image"
 
 ///|
-fn host_gl_delete_texture(g : Int32, slot : Int32) -> Unit = "cocos_host" "gl_delete_texture"
+fn host_gl_delete_texture(g : Gl, slot : Int32) -> Unit = "cocos_host" "gl_delete_texture"
 
 ///|
-fn host_gl_sync_size(g : Int32, out_ptr : Int32) -> Unit = "cocos_host" "gl_sync_size"
+fn host_gl_sync_size(g : Gl, out_ptr : Int32) -> Unit = "cocos_host" "gl_sync_size"
 
 ///|
-fn host_gl_drawing_buffer_size(g : Int32, out_ptr : Int32) -> Unit = "cocos_host" "gl_drawing_buffer_size"
+fn host_gl_drawing_buffer_size(g : Gl, out_ptr : Int32) -> Unit = "cocos_host" "gl_drawing_buffer_size"
 
 ///|
 fn host_gl_begin(
-  g : Int32,
+  g : Gl,
   v_ptr : Int32,
   v_count : Int32,
   i_ptr : Int32,
@@ -52,7 +55,7 @@ fn host_gl_begin(
 
 ///|
 fn host_gl_scissor(
-  g : Int32,
+  g : Gl,
   on : Bool,
   x : Int32,
   y : Int32,
@@ -62,7 +65,7 @@ fn host_gl_scissor(
 
 ///|
 fn host_gl_stencil(
-  g : Int32,
+  g : Gl,
   mode : Int32,
   level : Int32,
   alpha_threshold : Double,
@@ -70,7 +73,7 @@ fn host_gl_stencil(
 
 ///|
 fn host_gl_draw(
-  g : Int32,
+  g : Gl,
   slot : Int32,
   blend : Int32,
   filter : Int32,
@@ -92,11 +95,6 @@ fn gl_create(canvas_id : String) -> Gl {
   ensure_trampolines()
   ignore(mem_ensure(STAGING_BASE))
   host_gl_create(canvas_id)
-}
-
-///|
-fn gl_is_null(g : Gl) -> Bool {
-  g == 0
 }
 
 ///|

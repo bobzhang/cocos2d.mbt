@@ -1,10 +1,16 @@
 // Browser host runtime for cocos2d.mbt `wasm-gc` builds.
 //
 // Provides full parity with the `js` backend:
-//   - WebGL2 renderer (stencil masks, alpha-threshold discard, context-loss
-//     pipeline & texture restoration, geometric VBO/IBO growth)
+//   - Linear memory imported into Wasm (`cocos_host.memory`) before instantiation
+//     so top-level initializers running in the Wasm start section can allocate
+//     textures, audio buffers, or query viewport safely
 //   - Zero-per-vertex binary transfers via WebAssembly.Memory TypedArray views
 //     (automatically refreshed whenever `memory.grow` detaches the buffer)
+//   - Opaque `externref` handles for WebGL2, Audio, and decoded Images (no
+//     permanent host ID registries), with WeakRef DOM/window listeners and
+//     FinalizationRegistry cleanup when dropped
+//   - WebGL2 renderer (stencil masks, alpha-threshold discard, context-loss
+//     pipeline & texture restoration, geometric VBO/IBO growth)
 //   - DOM pointer/wheel/physical-key/blur input
 //   - Offscreen 2D Canvas `system_font` atlas rendering
 //   - `requestAnimationFrame`, `fetch_text`, and `console.log`
@@ -17,12 +23,18 @@ const COMPILE_OPTIONS = {
   importedStringConstants: "_",
 };
 
+function makeWeakRef(obj) {
+  if (typeof WeakRef === "function") return new WeakRef(obj);
+  return { deref: () => obj };
+}
+
 /**
- * Create a self-contained `cocos_host` import object and memory binder.
- * Useful both in the browser (`runWasm`) and in headless Node tests.
+ * Create a self-contained `cocos_host` import object and pre-bound
+ * `WebAssembly.Memory`. Useful both in the browser (`runWasm`) and in
+ * headless Node tests.
  */
-export function createHost() {
-  let memory = null;
+export function createHost(initialMemory) {
+  let memory = initialMemory || new WebAssembly.Memory({ initial: 1 });
   let cachedBuf = null;
   let u8View = null;
   let u32View = null;
@@ -30,6 +42,7 @@ export function createHost() {
   let f64View = null;
 
   function attachMemory(mem) {
+    if (!mem || mem === memory) return;
     memory = mem;
     cachedBuf = null;
     u8View = null;
@@ -63,26 +76,81 @@ export function createHost() {
     onWheel: null,
     onKey: null,
     onBlur: null,
+    onInputFinalized: null,
     onSoundOk: null,
     onSoundErr: null,
     onVoiceEnded: null,
+    onAudioFinalized: null,
   };
 
-  let nextGlId = 1;
-  const glContexts = new Map();
+  // Automatic cleanup when MoonBit drops a `WebGpu` or `WebAudio` handle.
+  // Held values intentionally never hold a strong reference back to the
+  // registered handle object.
+  const glFinalizer =
+    typeof FinalizationRegistry === "function"
+      ? new FinalizationRegistry((g) => {
+          for (const fn of g.cleanups) {
+            try {
+              fn();
+            } catch (_) {}
+          }
+          g.cleanups.length = 0;
+          if (!g.lost) {
+            for (let i = 0; i < g.textures.length; i++) {
+              if (g.textures[i]) {
+                try {
+                  g.gl.deleteTexture(g.textures[i]);
+                } catch (_) {}
+              }
+            }
+          }
+          g.textures.length = 0;
+          g.sources.length = 0;
+          g.pendingFontMetrics = null;
+        })
+      : null;
 
-  let nextImgId = 1;
-  const pendingImages = new Map();
-
-  let nextAudioId = 1;
-  const audioStates = new Map();
+  const audioFinalizer =
+    typeof FinalizationRegistry === "function"
+      ? new FinalizationRegistry((state) => {
+          if (state.detachUnlock) state.detachUnlock();
+          for (const rec of state.voices.values()) {
+            rec.src.onended = null;
+            try {
+              rec.src.stop();
+            } catch (_) {}
+            try {
+              rec.src.disconnect();
+            } catch (_) {}
+            try {
+              rec.gain.disconnect();
+            } catch (_) {}
+            if (rec.panner) {
+              try {
+                rec.panner.disconnect();
+              } catch (_) {}
+            }
+          }
+          state.voices.clear();
+          state.sounds.clear();
+          if (state.ctx && typeof state.ctx.close === "function") {
+            try {
+              const p = state.ctx.close();
+              if (p && typeof p.catch === "function") p.catch(() => {});
+            } catch (_) {}
+          }
+          state.ctx = null;
+          state.master = null;
+          if (cbs.onAudioFinalized) cbs.onAudioFinalized(state.id);
+        })
+      : null;
 
   // ---- WebGL2 ----
 
   function glCreate(canvasId) {
-    if (typeof document === "undefined") return 0;
+    if (typeof document === "undefined") return null;
     const canvas = document.getElementById(canvasId);
-    if (!canvas) return 0;
+    if (!canvas) return null;
     const gl = canvas.getContext("webgl2", {
       alpha: false,
       premultipliedAlpha: true,
@@ -90,7 +158,7 @@ export function createHost() {
       depth: false,
       stencil: true,
     });
-    if (!gl) return 0;
+    if (!gl) return null;
 
     // textures[slot]: WebGLTexture; sources[slot]: what to re-upload after a
     // context loss (copied pixel bytes or a decoded HTMLImageElement/canvas).
@@ -100,6 +168,7 @@ export function createHost() {
       lost: false,
       textures: [],
       sources: [],
+      cleanups: [],
       viewMat: new Float32Array(9),
       pendingFontMetrics: null,
       vboCap: 0,
@@ -253,28 +322,52 @@ export function createHost() {
       g.lastStencilRef = -1;
     };
 
-    canvas.addEventListener("webglcontextlost", (e) => {
+    const handle = { g };
+    const handleRef = makeWeakRef(handle);
+
+    const onContextLost = (e) => {
+      const h = handleRef.deref();
+      if (!h) {
+        if (typeof canvas.removeEventListener === "function") {
+          canvas.removeEventListener("webglcontextlost", onContextLost);
+        }
+        return;
+      }
       e.preventDefault();
-      g.lost = true;
-    });
-    canvas.addEventListener("webglcontextrestored", () => {
-      g.textures = [];
-      g.init();
-      g.lost = false;
-      g.sources.forEach((src, slot) => {
-        if (src) g.upload(slot, src);
+      h.g.lost = true;
+    };
+    const onContextRestored = () => {
+      const h = handleRef.deref();
+      if (!h) {
+        if (typeof canvas.removeEventListener === "function") {
+          canvas.removeEventListener("webglcontextrestored", onContextRestored);
+        }
+        return;
+      }
+      h.g.textures = [];
+      h.g.init();
+      h.g.lost = false;
+      h.g.sources.forEach((src, slot) => {
+        if (src) h.g.upload(slot, src);
       });
+    };
+    canvas.addEventListener("webglcontextlost", onContextLost);
+    canvas.addEventListener("webglcontextrestored", onContextRestored);
+    g.cleanups.push(() => {
+      if (typeof canvas.removeEventListener === "function") {
+        canvas.removeEventListener("webglcontextlost", onContextLost);
+        canvas.removeEventListener("webglcontextrestored", onContextRestored);
+      }
     });
 
     g.init();
-    const id = nextGlId++;
-    glContexts.set(id, g);
-    return id;
+    if (glFinalizer) glFinalizer.register(handle, g);
+    return handle;
   }
 
-  function glTextureFromPixels(glId, slot, w, h, ptr, len) {
-    const g = glContexts.get(glId);
-    if (!g) return;
+  function glTextureFromPixels(handle, slot, w, h, ptr, len) {
+    if (!handle) return;
+    const g = handle.g;
     refreshViews();
     // Copy out of linear memory so staging reuse never corrupts context-loss
     // restoration data.
@@ -290,19 +383,8 @@ export function createHost() {
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => {
-      const imgId = nextImgId++;
-      pendingImages.set(imgId, img);
-      try {
-        if (cbs.onImageOk) {
-          cbs.onImageOk(
-            cbId,
-            imgId,
-            img.naturalWidth | 0,
-            img.naturalHeight | 0,
-          );
-        }
-      } finally {
-        pendingImages.delete(imgId);
+      if (cbs.onImageOk) {
+        cbs.onImageOk(cbId, img, img.naturalWidth | 0, img.naturalHeight | 0);
       }
     };
     img.onerror = () => {
@@ -311,10 +393,9 @@ export function createHost() {
     img.src = url;
   }
 
-  function glTextureFromImage(glId, slot, imgId) {
-    const g = glContexts.get(glId);
-    const img = pendingImages.get(imgId);
-    if (!g || !img) return "missing gl context or image";
+  function glTextureFromImage(handle, slot, img) {
+    if (!handle || !img) return "missing gl context or image";
+    const g = handle.g;
     if (g.lost) {
       g.sources[slot] = { img };
       return "";
@@ -322,18 +403,18 @@ export function createHost() {
     return g.upload(slot, { img });
   }
 
-  function glDeleteTexture(glId, slot) {
-    const g = glContexts.get(glId);
-    if (!g) return;
+  function glDeleteTexture(handle, slot) {
+    if (!handle) return;
+    const g = handle.g;
     g.lastTex = undefined;
     if (g.textures[slot] && !g.lost) g.gl.deleteTexture(g.textures[slot]);
     g.textures[slot] = null;
     g.sources[slot] = null;
   }
 
-  function glSyncSize(glId, outPtr) {
-    const g = glContexts.get(glId);
-    if (!g) return;
+  function glSyncSize(handle, outPtr) {
+    if (!handle) return;
+    const g = handle.g;
     const c = g.canvas;
     const dpr = (typeof window !== "undefined" && window.devicePixelRatio) || 1;
     const r = c.getBoundingClientRect();
@@ -351,18 +432,19 @@ export function createHost() {
     f64View[base + 1] = h;
   }
 
-  function glDrawingBufferSize(glId, outPtr) {
-    const g = glContexts.get(glId);
-    if (!g) return;
+  function glDrawingBufferSize(handle, outPtr) {
+    if (!handle) return;
+    const g = handle.g;
     refreshViews();
     const base = outPtr >>> 3;
     f64View[base] = g.gl.drawingBufferWidth;
     f64View[base + 1] = g.gl.drawingBufferHeight;
   }
 
-  function glBegin(glId, vPtr, vCount, iPtr, iCount, matPtr) {
-    const g = glContexts.get(glId);
-    if (!g || g.lost) return;
+  function glBegin(handle, vPtr, vCount, iPtr, iCount, matPtr) {
+    if (!handle) return;
+    const g = handle.g;
+    if (g.lost) return;
     const gl = g.gl;
     refreshViews();
 
@@ -406,9 +488,10 @@ export function createHost() {
     gl.activeTexture(gl.TEXTURE0);
   }
 
-  function glScissor(glId, on, x, y, w, h) {
-    const g = glContexts.get(glId);
-    if (!g || g.lost) return;
+  function glScissor(handle, on, x, y, w, h) {
+    if (!handle) return;
+    const g = handle.g;
+    if (g.lost) return;
     const gl = g.gl;
     if (on) {
       gl.enable(gl.SCISSOR_TEST);
@@ -418,9 +501,10 @@ export function createHost() {
     }
   }
 
-  function glStencil(glId, mode, level, alphaThreshold) {
-    const g = glContexts.get(glId);
-    if (!g || g.lost) return;
+  function glStencil(handle, mode, level, alphaThreshold) {
+    if (!handle) return;
+    const g = handle.g;
+    if (g.lost) return;
     const gl = g.gl;
     const refVal = level < 0 ? 0 : level > 255 ? 255 : level;
     const alpha = mode === 1 || mode === 2 ? alphaThreshold : 0.0;
@@ -456,9 +540,10 @@ export function createHost() {
     }
   }
 
-  function glDraw(glId, slot, blend, filter, first, count) {
-    const g = glContexts.get(glId);
-    if (!g || g.lost || count <= 0) return;
+  function glDraw(handle, slot, blend, filter, first, count) {
+    if (!handle) return;
+    const g = handle.g;
+    if (g.lost || count <= 0) return;
     const gl = g.gl;
     const tex = (slot >= 0 && g.textures[slot]) || g.white;
     if (tex !== g.lastTex) {
@@ -485,9 +570,9 @@ export function createHost() {
 
   // ---- Offscreen / 2D Canvas system_font ----
 
-  function systemFont(glId, slot, cssFont, chars) {
-    const g = glContexts.get(glId);
-    if (!g) return 0;
+  function systemFont(handle, slot, cssFont, chars) {
+    if (!handle) return 0;
+    const g = handle.g;
     const canvas =
       typeof document !== "undefined"
         ? document.createElement("canvas")
@@ -583,9 +668,10 @@ export function createHost() {
     return out.length;
   }
 
-  function copyFontMetrics(glId, outPtr) {
-    const g = glContexts.get(glId);
-    if (!g || !g.pendingFontMetrics) return;
+  function copyFontMetrics(handle, outPtr) {
+    if (!handle) return;
+    const g = handle.g;
+    if (!g.pendingFontMetrics) return;
     refreshViews();
     f64View.set(g.pendingFontMetrics, outPtr >>> 3);
     g.pendingFontMetrics = null;
@@ -593,52 +679,80 @@ export function createHost() {
 
   // ---- DOM Input ----
 
-  function listen(glId, listenerId) {
-    const g = glContexts.get(glId);
-    if (!g) return;
+  function listen(handle, listenerId) {
+    if (!handle) return;
+    const g = handle.g;
     const c = g.canvas;
+    const handleRef = makeWeakRef(handle);
     c.style.touchAction = "none";
+
     const at = (e) => {
       const r = c.getBoundingClientRect();
       return [e.clientX - r.left, e.clientY - r.top];
     };
+    const pressed = new Set();
+    let detached = false;
+
+    const detach = () => {
+      if (detached) return;
+      detached = true;
+      pressed.clear();
+      if (typeof c.removeEventListener === "function") {
+        c.removeEventListener("pointerdown", onPointerDown);
+        c.removeEventListener("pointermove", onPointerMove);
+        c.removeEventListener("pointerup", onPointerUp);
+        c.removeEventListener("pointercancel", onPointerCancel);
+        c.removeEventListener("contextmenu", onContextMenu);
+        c.removeEventListener("wheel", onWheel);
+      }
+      if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+        window.removeEventListener("keydown", onKeyDown);
+        window.removeEventListener("keyup", onKeyUp);
+        window.removeEventListener("blur", onBlur);
+      }
+      if (cbs.onInputFinalized) cbs.onInputFinalized(listenerId);
+    };
+
+    const alive = () => {
+      if (handleRef.deref()) return true;
+      detach();
+      return false;
+    };
+
     const send = (kind, e) => {
-      if (!cbs.onPointer) return;
+      if (!alive() || !cbs.onPointer) return;
       const [x, y] = at(e);
       cbs.onPointer(listenerId, kind, e.pointerId | 0, x, y);
     };
-    const pressed = new Set();
-    c.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0) return;
+    const onPointerDown = (e) => {
+      if (!alive() || e.button !== 0) return;
       try {
         c.setPointerCapture(e.pointerId);
       } catch (_) {}
       e.preventDefault();
       pressed.add(e.pointerId);
       send(0, e);
-    });
-    c.addEventListener("pointermove", (e) =>
-      send(pressed.has(e.pointerId) ? 1 : 4, e),
-    );
-    c.addEventListener("pointerup", (e) => {
-      if (!pressed.delete(e.pointerId)) return;
+    };
+    const onPointerMove = (e) => send(pressed.has(e.pointerId) ? 1 : 4, e);
+    const onPointerUp = (e) => {
+      if (!alive() || !pressed.delete(e.pointerId)) return;
       send(2, e);
-    });
-    c.addEventListener("pointercancel", (e) => {
-      if (!pressed.delete(e.pointerId)) return;
+    };
+    const onPointerCancel = (e) => {
+      if (!alive() || !pressed.delete(e.pointerId)) return;
       send(3, e);
-    });
-    c.addEventListener("contextmenu", (e) => e.preventDefault());
-    c.addEventListener(
-      "wheel",
-      (e) => {
-        e.preventDefault();
-        if (!cbs.onWheel) return;
-        const [x, y] = at(e);
-        cbs.onWheel(listenerId, e.deltaX, e.deltaY, x, y);
-      },
-      { passive: false },
-    );
+    };
+    const onContextMenu = (e) => {
+      if (!alive()) return;
+      e.preventDefault();
+    };
+    const onWheel = (e) => {
+      if (!alive()) return;
+      e.preventDefault();
+      if (!cbs.onWheel) return;
+      const [x, y] = at(e);
+      cbs.onWheel(listenerId, e.deltaX, e.deltaY, x, y);
+    };
     const typing = (e) => {
       const t = e.target;
       return (
@@ -656,20 +770,35 @@ export function createHost() {
       "Space",
       "Tab",
     ]);
-    window.addEventListener("keydown", (e) => {
-      if (typing(e)) return;
+    const onKeyDown = (e) => {
+      if (!alive() || typing(e)) return;
       if (gameKeys.has(e.code)) e.preventDefault();
       if (cbs.onKey) {
         cbs.onKey(listenerId, 1, e.repeat ? 1 : 0, e.code, e.key);
       }
-    });
-    window.addEventListener("keyup", (e) => {
+    };
+    const onKeyUp = (e) => {
+      if (!alive()) return;
       if (cbs.onKey) cbs.onKey(listenerId, 0, 0, e.code, e.key);
-    });
-    window.addEventListener("blur", () => {
+    };
+    const onBlur = () => {
+      if (!alive()) return;
       pressed.clear();
       if (cbs.onBlur) cbs.onBlur(listenerId);
-    });
+    };
+
+    c.addEventListener("pointerdown", onPointerDown);
+    c.addEventListener("pointermove", onPointerMove);
+    c.addEventListener("pointerup", onPointerUp);
+    c.addEventListener("pointercancel", onPointerCancel);
+    c.addEventListener("contextmenu", onContextMenu);
+    c.addEventListener("wheel", onWheel, { passive: false });
+    if (typeof window !== "undefined") {
+      window.addEventListener("keydown", onKeyDown);
+      window.addEventListener("keyup", onKeyUp);
+      window.addEventListener("blur", onBlur);
+    }
+    g.cleanups.push(detach);
   }
 
   // ---- rAF, fetch_text, log ----
@@ -710,8 +839,9 @@ export function createHost() {
 
   // ---- WebAudio ----
 
-  function audioCreate() {
+  function audioCreate(audioId) {
     const state = {
+      id: audioId | 0,
       ctx: null,
       master: null,
       masterVol: 1.0,
@@ -842,6 +972,9 @@ export function createHost() {
     };
     state.ensureCtx = ensureCtx;
 
+    const handle = { state };
+    const handleRef = makeWeakRef(handle);
+
     if (typeof window !== "undefined") {
       const events = [
         "pointerdown",
@@ -858,22 +991,26 @@ export function createHost() {
       };
       state.detachUnlock = detach;
       const unlock = () => {
-        state.unlocked = true;
-        const ctx = ensureCtx();
+        const h = handleRef.deref();
+        if (!h) {
+          detach();
+          return;
+        }
+        h.state.unlocked = true;
+        const ctx = h.state.ensureCtx();
         if (!ctx) return;
-        syncPause();
+        h.state.syncPause();
       };
       for (const ev of events) window.addEventListener(ev, unlock, true);
     }
 
-    const id = nextAudioId++;
-    audioStates.set(id, state);
-    return id;
+    if (audioFinalizer) audioFinalizer.register(handle, state);
+    return handle;
   }
 
-  function audioCreateSound(stateId, slot, ptr, count, rate, channels) {
-    const state = audioStates.get(stateId);
-    if (!state) return;
+  function audioCreateSound(handle, slot, ptr, count, rate, channels) {
+    if (!handle) return;
+    const state = handle.state;
     refreshViews();
     const base = ptr >>> 2;
     const samples = f32View.slice(base, base + count);
@@ -890,9 +1027,9 @@ export function createHost() {
     });
   }
 
-  function audioLoadSound(stateId, slot, url, cbId) {
-    const state = audioStates.get(stateId);
-    if (!state) return;
+  function audioLoadSound(handle, slot, url, cbId) {
+    if (!handle) return;
+    const state = handle.state;
     const entry = { pcm: null, buffer: null, pendingBytes: null, cbId };
     state.sounds.set(slot, entry);
     fetch(url)
@@ -913,20 +1050,20 @@ export function createHost() {
       });
   }
 
-  function audioDestroySound(stateId, slot) {
-    const state = audioStates.get(stateId);
-    if (!state) return;
-    state.sounds.delete(slot);
+  function audioDestroySound(handle, slot) {
+    if (!handle) return;
+    handle.state.sounds.delete(slot);
   }
 
-  function audioCanPlay(stateId) {
-    const state = audioStates.get(stateId);
-    if (!state || !state.unlocked || state.paused || !state.ctx) return 0;
+  function audioCanPlay(handle) {
+    if (!handle) return 0;
+    const state = handle.state;
+    if (!state.unlocked || state.paused || !state.ctx) return 0;
     return state.ctx.state === "running" ? 1 : 0;
   }
 
   function audioPlay(
-    stateId,
+    handle,
     soundSlot,
     voiceId,
     volume,
@@ -935,9 +1072,9 @@ export function createHost() {
     looping,
     cbId,
   ) {
-    const state = audioStates.get(stateId);
+    if (!handle) return 0;
+    const state = handle.state;
     if (
-      !state ||
       !state.unlocked ||
       state.paused ||
       !state.ctx ||
@@ -1003,9 +1140,9 @@ export function createHost() {
     return 1;
   }
 
-  function audioStop(stateId, voiceId) {
-    const state = audioStates.get(stateId);
-    if (!state) return;
+  function audioStop(handle, voiceId) {
+    if (!handle) return;
+    const state = handle.state;
     const rec = state.voices.get(voiceId);
     if (!rec) return;
     state.voices.delete(voiceId);
@@ -1026,16 +1163,15 @@ export function createHost() {
     }
   }
 
-  function audioSetVolume(stateId, voiceId, volume) {
-    const state = audioStates.get(stateId);
-    if (!state) return;
-    const rec = state.voices.get(voiceId);
+  function audioSetVolume(handle, voiceId, volume) {
+    if (!handle) return;
+    const rec = handle.state.voices.get(voiceId);
     if (rec) rec.gain.gain.value = volume;
   }
 
-  function audioStopAll(stateId) {
-    const state = audioStates.get(stateId);
-    if (!state) return;
+  function audioStopAll(handle) {
+    if (!handle) return;
+    const state = handle.state;
     for (const rec of state.voices.values()) {
       rec.src.onended = null;
       try {
@@ -1056,23 +1192,23 @@ export function createHost() {
     state.voices.clear();
   }
 
-  function audioSetMasterVolume(stateId, volume) {
-    const state = audioStates.get(stateId);
-    if (!state) return;
+  function audioSetMasterVolume(handle, volume) {
+    if (!handle) return;
+    const state = handle.state;
     state.masterVol = volume;
     if (state.master) state.master.gain.value = volume;
   }
 
-  function audioPauseAll(stateId) {
-    const state = audioStates.get(stateId);
-    if (!state) return;
+  function audioPauseAll(handle) {
+    if (!handle) return;
+    const state = handle.state;
     state.paused = true;
     state.syncPause();
   }
 
-  function audioResumeAll(stateId) {
-    const state = audioStates.get(stateId);
-    if (!state) return;
+  function audioResumeAll(handle) {
+    if (!handle) return;
+    const state = handle.state;
     state.paused = false;
     state.syncPause();
   }
@@ -1096,6 +1232,7 @@ export function createHost() {
       print_char: printChar,
     },
     cocos_host: {
+      memory,
       register_trampolines: (
         onFrame,
         onTextOk,
@@ -1106,9 +1243,11 @@ export function createHost() {
         onWheel,
         onKey,
         onBlur,
+        onInputFinalized,
         onSoundOk,
         onSoundErr,
         onVoiceEnded,
+        onAudioFinalized,
       ) => {
         cbs.onFrame = onFrame;
         cbs.onTextOk = onTextOk;
@@ -1119,9 +1258,11 @@ export function createHost() {
         cbs.onWheel = onWheel;
         cbs.onKey = onKey;
         cbs.onBlur = onBlur;
+        cbs.onInputFinalized = onInputFinalized;
         cbs.onSoundOk = onSoundOk;
         cbs.onSoundErr = onSoundErr;
         cbs.onVoiceEnded = onVoiceEnded;
+        cbs.onAudioFinalized = onAudioFinalized;
       },
       gl_create: glCreate,
       gl_texture_from_pixels: glTextureFromPixels,
@@ -1155,7 +1296,7 @@ export function createHost() {
     },
   };
 
-  return { imports, attachMemory, _glContexts: glContexts, _audioStates: audioStates };
+  return { imports, memory, attachMemory };
 }
 
 /**
@@ -1167,17 +1308,30 @@ export async function runWasm(wasmUrl) {
   if (!res.ok) {
     throw new Error(`HTTP ${res.status} loading ${wasmUrl}`);
   }
+  const mime = (res.headers.get("content-type") || "")
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
   let result;
-  const contentType = (res.headers.get("content-type") || "").toLowerCase();
   if (
     typeof WebAssembly.instantiateStreaming === "function" &&
-    contentType.includes("application/wasm")
+    mime === "application/wasm"
   ) {
-    result = await WebAssembly.instantiateStreaming(
-      res,
-      host.imports,
-      COMPILE_OPTIONS,
-    );
+    const fallbackRes = res.clone();
+    try {
+      result = await WebAssembly.instantiateStreaming(
+        res,
+        host.imports,
+        COMPILE_OPTIONS,
+      );
+    } catch (_) {
+      const bytes = await fallbackRes.arrayBuffer();
+      result = await WebAssembly.instantiate(
+        bytes,
+        host.imports,
+        COMPILE_OPTIONS,
+      );
+    }
   } else {
     const bytes = await res.arrayBuffer();
     result = await WebAssembly.instantiate(

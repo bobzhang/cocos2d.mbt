@@ -18,6 +18,10 @@ extern "wasm" fn wb_mem_store_f64(addr : Int32, val : Double) -> Unit =
   #|(func (param i32) (param f64) (f64.store (local.get 0) (local.get 1)))
 
 ///|
+extern "wasm" fn wb_null_image() -> JsImage =
+  #|(func (result externref) (ref.null extern))
+
+///|
 test "wasmgc: linear memory ensure and growth across pages" {
   assert_false(mem_ensure(-1))
   assert_true(mem_ensure(0))
@@ -169,18 +173,18 @@ test "wasmgc: one-shot text and image callbacks fire once without leaking" {
   assert_eq(text_cbs.entries.length(), 0)
 
   let i1 = image_cbs.insert({
-    done: (img, w, h) => log.push("img:\{img}:\{w}x\{h}"),
+    done: (_img, w, h) => log.push("img:\{w}x\{h}"),
     failed: e => log.push("img_err:" + e),
   })
   assert_eq(image_cbs.entries.length(), 1)
-  dispatch_image_ok(i1, 9, 64, 32)
-  dispatch_image_ok(i1, 9, 64, 32)
+  dispatch_image_ok(i1, wb_null_image(), 64, 32)
+  dispatch_image_ok(i1, wb_null_image(), 64, 32)
   assert_eq(image_cbs.entries.length(), 0)
-  debug_inspect(log, content="[\"ok:hello\", \"err2:404\", \"img:9:64x32\"]")
+  debug_inspect(log, content="[\"ok:hello\", \"err2:404\", \"img:64x32\"]")
 }
 
 ///|
-test "wasmgc: sound load and voice ended callback cancellation prevents leaks" {
+test "wasmgc: sound load, voice ended, and GC finalization prevent leaks" {
   let log : Array[String] = []
   // Load sound on (state=10, slot=2), then overwrite it and cancel it.
   let s1 = register_sound_load_cb(
@@ -226,11 +230,23 @@ test "wasmgc: sound load and voice ended callback cancellation prevents leaks" {
   dispatch_voice_ended(v3, 1)
   assert_eq(voice_ended_cbs.entries.length(), 0)
   assert_eq(active_voice_cbs.length(), 0)
-  debug_inspect(log, content="[\"s3:48000/2/512\", \"v3:1\"]")
+
+  // Finalizing audio state 30 clears both pending loads and active voices for 30,
+  // while leaving state 40 untouched.
+  let s30 = register_sound_load_cb(30, 1, (_, _, _) => log.push("s30"), _ => ())
+  let v30 = register_voice_ended_cb(30, 1, _ => log.push("v30"))
+  let s40 = register_sound_load_cb(40, 1, (_, _, _) => log.push("s40"), _ => ())
+  dispatch_audio_finalized(30)
+  dispatch_sound_ok(s30, 44100, 1, 1)
+  dispatch_voice_ended(v30, 1)
+  dispatch_sound_ok(s40, 44100, 1, 1)
+  assert_eq(sound_load_cbs.entries.length(), 0)
+  assert_eq(voice_ended_cbs.entries.length(), 0)
+  debug_inspect(log, content="[\"s3:48000/2/512\", \"v3:1\", \"s40\"]")
 }
 
 ///|
-test "wasmgc: persistent frame and input callbacks dispatch repeatedly" {
+test "wasmgc: persistent frame and input callbacks dispatch and finalize cleanly" {
   let frames : Array[Double] = []
   let fid = frame_cbs.insert(dt => frames.push(dt))
   dispatch_frame(fid, 0.0)
@@ -250,8 +266,9 @@ test "wasmgc: persistent frame and input callbacks dispatch repeatedly" {
   dispatch_wheel(lid, 0.0, -12.0, 10.0, 20.0)
   dispatch_key(lid, true, false, "Space", " ")
   dispatch_blur(lid)
-  input_cbs.remove(lid)
+  dispatch_input_finalized(lid)
   dispatch_blur(lid)
+  assert_eq(input_cbs.entries.length(), 0)
   debug_inspect(
     events,
     content="[\"ptr:0:1:10,20\", \"whl:0,-12@10,20\", \"key:true:false:Space: \", \"blur\"]",

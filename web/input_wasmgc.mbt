@@ -1,7 +1,7 @@
 // WasmGC host FFI binding for DOM pointer/wheel/keyboard/blur input.
 
 ///|
-fn host_listen(g : Int32, listener_id : Int32) -> Unit = "cocos_host" "listen"
+fn host_listen(g : Gl, listener_id : Int32) -> Unit = "cocos_host" "listen"
 
 ///|
 fn js_listen(

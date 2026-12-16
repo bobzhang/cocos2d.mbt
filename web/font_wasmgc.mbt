@@ -5,14 +5,14 @@
 
 ///|
 fn host_system_font(
-  g : Int32,
+  g : Gl,
   slot : Int32,
   css_font : String,
   chars : String,
 ) -> Int32 = "cocos_host" "system_font"
 
 ///|
-fn host_copy_font_metrics(g : Int32, out_ptr : Int32) -> Unit = "cocos_host" "copy_font_metrics"
+fn host_copy_font_metrics(g : Gl, out_ptr : Int32) -> Unit = "cocos_host" "copy_font_metrics"
 
 ///|
 fn js_system_font(

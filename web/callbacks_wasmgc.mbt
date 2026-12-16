@@ -5,7 +5,7 @@
 // can never collide with a newly registered closure. One-shot callbacks
 // (fetch_text, load_image, load_sound, voice on_ended) are removed from their
 // table *before* invocation (and also cancelled eagerly when their owning
-// sound/voice is destroyed or stopped) so closures never leak.
+// sound/voice is destroyed, stopped, or finalized by GC) so closures never leak.
 
 ///|
 priv struct CbTable[T] {
@@ -102,16 +102,16 @@ let input_cbs : CbTable[InputCallbacks] = CbTable::new()
 let sound_load_cbs : CbTable[SoundLoadCallbacks] = CbTable::new()
 
 ///|
-// Track pending load_sound cb_id per (audio_state_id, slot) so destroy_sound or
-// slot overwrite frees the closures immediately without waiting for network/decode.
+// Track pending load_sound cb_id per (audio_state_id, slot) so destroy_sound,
+// slot overwrite, or AudioState GC frees closures immediately.
 let pending_sound_loads : Map[Int64, Int32] = Map([])
 
 ///|
 let voice_ended_cbs : CbTable[VoiceEndedCallback] = CbTable::new()
 
 ///|
-// Track active voice on_ended cb_id per (audio_state_id, voice_id) so stop /
-// stop_all / failed start frees the closure immediately.
+// Track active voice on_ended cb_id per (audio_state_id, voice_id) so stop,
+// stop_all, failed start, or AudioState GC frees closures immediately.
 let active_voice_cbs : Map[Int64, Int32] = Map([])
 
 ///|
@@ -138,6 +138,20 @@ fn cancel_sound_load_cb(state : Int32, slot : Int32) -> Unit {
   if pending_sound_loads.get(k) is Some(old_id) {
     let _ = pending_sound_loads.remove(k)
     sound_load_cbs.remove(old_id)
+  }
+}
+
+///|
+fn cancel_all_sound_load_cbs(state : Int32) -> Unit {
+  let to_remove : Array[(Int64, Int32)] = []
+  for k, id in pending_sound_loads {
+    if (k >> 32).to_int() == state {
+      to_remove.push((k, id))
+    }
+  }
+  for item in to_remove {
+    let _ = pending_sound_loads.remove(item.0)
+    sound_load_cbs.remove(item.1)
   }
 }
 
@@ -198,7 +212,7 @@ fn dispatch_text_err(id : Int32, err : String) -> Unit {
 }
 
 ///|
-fn dispatch_image_ok(id : Int32, img : Int32, w : Int32, h : Int32) -> Unit {
+fn dispatch_image_ok(id : Int32, img : JsImage, w : Int32, h : Int32) -> Unit {
   if image_cbs.take(id) is Some(cb) {
     (cb.done)(img, w, h)
   }
@@ -258,6 +272,11 @@ fn dispatch_blur(id : Int32) -> Unit {
 }
 
 ///|
+fn dispatch_input_finalized(id : Int32) -> Unit {
+  input_cbs.remove(id)
+}
+
+///|
 fn dispatch_sound_ok(
   id : Int32,
   rate : Int32,
@@ -296,19 +315,27 @@ fn dispatch_voice_ended(id : Int32, voice_id : Int32) -> Unit {
 }
 
 ///|
+fn dispatch_audio_finalized(state : Int32) -> Unit {
+  cancel_all_sound_load_cbs(state)
+  cancel_all_voice_ended_cbs(state)
+}
+
+///|
 fn host_register_trampolines(
   on_frame : FuncRef[(Int32, Double) -> Unit],
   on_text_ok : FuncRef[(Int32, String) -> Unit],
   on_text_err : FuncRef[(Int32, String) -> Unit],
-  on_image_ok : FuncRef[(Int32, Int32, Int32, Int32) -> Unit],
+  on_image_ok : FuncRef[(Int32, JsImage, Int32, Int32) -> Unit],
   on_image_err : FuncRef[(Int32, String) -> Unit],
   on_pointer : FuncRef[(Int32, Int32, Int32, Double, Double) -> Unit],
   on_wheel : FuncRef[(Int32, Double, Double, Double, Double) -> Unit],
   on_key : FuncRef[(Int32, Bool, Bool, String, String) -> Unit],
   on_blur : FuncRef[(Int32) -> Unit],
+  on_input_finalized : FuncRef[(Int32) -> Unit],
   on_sound_ok : FuncRef[(Int32, Int32, Int32, Int32) -> Unit],
   on_sound_err : FuncRef[(Int32, String) -> Unit],
   on_voice_ended : FuncRef[(Int32, Int32) -> Unit],
+  on_audio_finalized : FuncRef[(Int32) -> Unit],
 ) -> Unit = "cocos_host" "register_trampolines"
 
 ///|
@@ -330,11 +357,13 @@ fn ensure_trampolines() -> Unit {
         dispatch_key(id, down, repeat, code, name)
       },
       id => dispatch_blur(id),
+      id => dispatch_input_finalized(id),
       (id, rate, channels, frames) => {
         dispatch_sound_ok(id, rate, channels, frames)
       },
       (id, err) => dispatch_sound_err(id, err),
       (id, voice_id) => dispatch_voice_ended(id, voice_id),
+      state => dispatch_audio_finalized(state),
     )
   }
 }
