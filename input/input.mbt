@@ -284,9 +284,11 @@ pub fn Input::end_frame(self : Input) -> Unit {
 }
 
 ///|
-/// Is the key held right now?
+/// Is the key held right now — or tapped (`KeyDown` + `KeyUp`) within this
+/// frame? Sub-frame taps stay true until `end_frame()` so polling code and
+/// `axis(...)` never miss a quick tap.
 pub fn Input::is_down(self : Input, k : Key) -> Bool {
-  self.down.contains(k)
+  self.down.contains(k) || self.pressed_now.contains(k)
 }
 
 ///|

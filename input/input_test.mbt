@@ -286,3 +286,46 @@ test "focus lost: claimers get cancel, held keys are released" {
     ),
   )
 }
+
+///|
+test "sub-frame key tap keeps is_down and axis active for that frame" {
+  let (s, _, _) = boxes()
+  let input = @input.Input::new()
+  // KeyDown + KeyUp arriving in the same frame before gameplay polls.
+  input.dispatch(s, KeyDown(Right, repeat=false))
+  input.dispatch(s, KeyUp(Right))
+  debug_inspect(
+    (
+      input.is_down(Right),
+      input.pressed(Right),
+      input.released(Right),
+      input.axis(Left, Right),
+    ),
+    content=(
+      #|(true, true, true, 1)
+    ),
+  )
+  // Next frame: no longer down.
+  input.end_frame()
+  debug_inspect(
+    (
+      input.is_down(Right),
+      input.pressed(Right),
+      input.released(Right),
+      input.axis(Left, Right),
+    ),
+    content=(
+      #|(false, false, false, 0)
+    ),
+  )
+  // A held key released on a subsequent frame is immediately up.
+  input.dispatch(s, KeyDown(Left, repeat=false))
+  input.end_frame()
+  input.dispatch(s, KeyUp(Left))
+  debug_inspect(
+    (input.is_down(Left), input.released(Left)),
+    content=(
+      #|(false, true)
+    ),
+  )
+}

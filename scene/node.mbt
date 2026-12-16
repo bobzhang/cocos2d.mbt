@@ -29,6 +29,7 @@ pub struct Scene {
   priv nodes : @arena.Arena[Node]
   priv root : NodeId
   priv mut next_order : Int64
+  priv behaviors : BehaviorStore
 }
 
 ///|
@@ -54,7 +55,7 @@ fn new_node(order : Int64, visual : Visual) -> Node {
 pub fn Scene::new() -> Scene {
   let nodes = @arena.Arena::new()
   let root = nodes.insert(new_node(0, Empty))
-  { nodes, root, next_order: 1, }
+  { nodes, root, next_order: 1, behaviors: BehaviorStore::new(), }
 }
 
 ///|
@@ -138,6 +139,21 @@ pub fn Scene::destroy(self : Scene, id : NodeId) -> Unit {
   if id == self.root || !self.is_alive(id) {
     return
   }
+  let subtree : Array[NodeId] = []
+  fn collect(cur : NodeId) {
+    if self.get(cur) is Some(n) {
+      for c in n.children {
+        collect(c)
+      }
+      subtree.push(cur)
+    }
+  }
+
+  collect(id)
+  self.behaviors.exit_nodes(self, subtree)
+  if !self.is_alive(id) {
+    return
+  }
   self.detach(id)
   let stack = [id]
   while stack.pop() is Some(cur) {
@@ -145,6 +161,7 @@ pub fn Scene::destroy(self : Scene, id : NodeId) -> Unit {
       stack.append(n.children)
     }
   }
+  self.behaviors.prune(self)
 }
 
 ///|
@@ -268,6 +285,7 @@ pub fn Scene::is_visible(self : Scene, id : NodeId) -> Bool {
 /// seconds of game time. Hidden nodes keep simulating, as in cocos2d-x.
 /// The `Director` calls this every frame.
 pub fn Scene::update(self : Scene, dt : Double) -> Unit {
+  self.behaviors.update(self, dt)
   // Collect first, then update: updates must not see a half-iterated arena.
   let animated = []
   for entry in self.nodes.iter() {

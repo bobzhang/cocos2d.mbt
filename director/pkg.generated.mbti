@@ -17,28 +17,43 @@ import {
 
 // Types and methods
 pub struct Director[E] {
-  scene : @scene.Scene
-  actions : @scene.Actions[E]
-  input : @input.Input
+  mut scene : @scene.Scene
+  mut actions : @scene.Actions[E]
+  mut input : @input.Input
   // private fields
 }
+pub fn[E] Director::add_fixed_system(Self[E], (Double) -> Unit, global? : Bool) -> FixedSystemId
 pub fn[E] Director::camera(Self[E]) -> @render.Camera2D
 pub fn[E] Director::cancel(Self[E], ScriptId) -> Unit
 pub fn[E] Director::delta(Self[E]) -> Double
+pub fn[E] Director::draw_commands(Self[E]) -> Array[@render.DrawCmd]
+pub fn[E] Director::fixed_alpha(Self[E]) -> Double
+pub fn[E] Director::fixed_step(Self[E]) -> Double
 pub fn[E] Director::focus_lost(Self[E]) -> Unit
 pub fn[E] Director::frame(Self[E]) -> Int32
+pub fn[E] Director::in_transition(Self[E]) -> Bool
 pub fn[E] Director::is_running(Self[E], ScriptId) -> Bool
+pub fn[E] Director::max_fixed_steps(Self[E]) -> Int32
 pub fn[E] Director::new(@render.Camera2D, scene? : @scene.Scene) -> Self[E]
 pub async fn[E] Director::next_frame(Self[E]) -> Unit
 pub fn[E] Director::paused(Self[E]) -> Bool
 pub async fn[E] Director::play(Self[E], @arena.Handle[@scene.Node], @action.Action[E]) -> Unit
+pub fn[E] Director::pop_scene(Self[E], transition? : Transition) -> Unit
 pub fn[E] Director::post(Self[E], @input.InputEvent) -> Unit
+pub fn[E] Director::push_scene(Self[E], @scene.Scene, transition? : Transition, on_enter? : () -> Unit) -> Unit
+pub fn[E] Director::remove_fixed_system(Self[E], FixedSystemId) -> Unit
 pub fn[E] Director::render(Self[E], clear? : @math.Color) -> @render.RenderPlan
+pub fn[E] Director::replace_scene(Self[E], @scene.Scene, transition? : Transition, on_enter? : () -> Unit) -> Unit
+pub fn[E] Director::resolution_policy(Self[E]) -> @math.ResolutionPolicy
 pub fn[E] Director::run(Self[E], @arena.Handle[@scene.Node], @action.Action[E]) -> @scene.ActionId
+pub fn[E] Director::scene_depth(Self[E]) -> Int32
 pub fn[E] Director::script(Self[E], owner? : @arena.Handle[@scene.Node], async () -> Unit) -> ScriptId
 pub fn[E] Director::set_camera(Self[E], @render.Camera2D) -> Unit
+pub fn[E] Director::set_design_size(Self[E], @math.Size?) -> Unit
+pub fn[E] Director::set_fixed_step(Self[E], Double, max_steps? : Int32) -> Unit
 pub fn[E] Director::set_max_dt(Self[E], Double) -> Unit
 pub fn[E] Director::set_paused(Self[E], Bool) -> Unit
+pub fn[E] Director::set_resolution_policy(Self[E], @math.ResolutionPolicy) -> Unit
 pub fn[E] Director::set_time_scale(Self[E], Double) -> Unit
 pub fn[E] Director::take_errors(Self[E]) -> Array[Error]
 pub fn[E] Director::tick(Self[E], Double) -> Array[(@arena.Handle[@scene.Node], E)]
@@ -48,7 +63,25 @@ pub async fn[E] Director::wait(Self[E], Double) -> Unit
 pub async fn[E] Director::wait_until(Self[E], () -> Bool) -> Unit
 
 #derive(Eq, Hash, @debug.Debug)
+pub struct FixedSystemId(Int32)
+
+#derive(Eq, Hash, @debug.Debug)
 pub struct ScriptId(Int32)
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum SlideDir {
+  Left
+  Right
+  Up
+  Down
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Transition {
+  Fade(@math.Color, Double)
+  CrossFade(Double)
+  Slide(SlideDir, Double)
+}
 
 // Type aliases
 
