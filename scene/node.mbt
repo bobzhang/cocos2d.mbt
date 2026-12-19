@@ -1,23 +1,23 @@
 ///|
 /// A node of the scene tree. Nodes live in their `Scene`; game code refers to
 /// them by `NodeId` and reads or edits them through `scene.node(id)`.
-pub struct Node {
-  priv mut parent : NodeId?
-  priv children : Array[NodeId]
-  priv mut children_sorted : Bool
-  priv mut z : Int32
-  priv mut order : Int64
-  priv mut transform : @math.Transform2D
-  priv mut opacity : Double
-  priv mut color : @math.Color
-  priv mut visible : Bool
-  priv mut clip : Bool
-  priv mut mask : Mask?
-  priv mut parallax : ParallaxOffset?
-  priv mut name : String
-  priv mut visual : Visual
-  priv mut frames : Array[Image]
-  priv mut current_frame : Int32?
+struct Node {
+  mut parent : NodeId?
+  children : Array[NodeId]
+  mut children_sorted : Bool
+  mut z : Int32
+  mut order : Int64
+  mut transform : @math.Transform2D
+  mut opacity : Double
+  mut color : @math.Color
+  mut visible : Bool
+  mut clip : Bool
+  mut mask : Mask?
+  mut parallax : ParallaxOffset?
+  mut name : String
+  mut visual : Visual
+  mut frames : Array[Image]
+  mut current_frame : Int32?
 }
 
 ///|
@@ -29,11 +29,11 @@ pub type NodeId = @arena.Handle[Node]
 ///|
 /// The scene tree. Owns every node; parent/child links are ids, so there are
 /// no reference cycles.
-pub struct Scene {
-  priv nodes : @arena.Arena[Node]
-  priv root : NodeId
-  priv mut next_order : Int64
-  priv behaviors : BehaviorStore
+struct Scene {
+  nodes : @arena.Arena[Node]
+  root : NodeId
+  mut next_order : Int64
+  behaviors : BehaviorStore
 }
 
 ///|

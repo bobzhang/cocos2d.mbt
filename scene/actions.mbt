@@ -15,9 +15,9 @@ priv struct Entry[E] {
 /// Runs actions on scene nodes. A node can run any number of actions at
 /// once (e.g. bobbing + a hit flash + a timed `RemoveSelf`). Events the
 /// actions `Emit` are returned from `step` together with the node.
-pub struct Actions[E] {
-  priv entries : Array[Entry[E]]
-  priv mut next : Int32
+struct Actions[E] {
+  entries : Array[Entry[E]]
+  mut next : Int32
 }
 
 ///|

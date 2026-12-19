@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "bobzhang/cocos2d/text"
 
 import {
@@ -61,9 +61,7 @@ pub(all) struct Glyph {
   page : Int32
 }
 
-pub struct Label {
-  // private fields
-}
+type Label
 pub fn Label::layout(Self) -> TextLayout
 pub fn Label::new(Font, Array[@arena.Handle[@render.Texture]], String, align? : Align, max_width? : Double, line_spacing? : Double, scale? : Double, filter? : @render.Filter) -> Self
 pub fn Label::set_text(Self, @scene.Scene, @arena.Handle[@scene.Node], String) -> Unit

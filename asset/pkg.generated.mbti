@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "bobzhang/cocos2d/asset"
 
 import {
@@ -34,9 +34,7 @@ pub(all) suberror AssetError {
 pub impl Show for AssetError
 
 // Types and methods
-pub struct Assets {
-  // private fields
-}
+type Assets
 pub fn Assets::active_scopes(Self) -> Array[String]
 pub fn Assets::atlas(Self, String) -> AtlasAsset?
 pub fn Assets::errors(Self, Scope) -> Array[AssetError]

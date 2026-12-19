@@ -15,12 +15,12 @@ pub impl Show for NativeError with fn output(self, logger) {
 ///
 /// The window (and GPU) only exists once `run_game` starts; textures made
 /// before that are kept and uploaded then.
-pub struct NativeGpu {
-  priv textures : @arena.Arena[@render.Texture]
-  priv pending : Array[(@arena.Handle[@render.Texture], Bytes)]
-  priv title : String
-  priv width : Int32
-  priv height : Int32
+struct NativeGpu {
+  textures : @arena.Arena[@render.Texture]
+  pending : Array[(@arena.Handle[@render.Texture], Bytes)]
+  title : String
+  width : Int32
+  height : Int32
 }
 
 ///|

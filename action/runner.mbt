@@ -541,11 +541,11 @@ fn[E] Cursor::advance(
 
 ///|
 /// Plays an `Action` on one target. Create with `Action::run`.
-pub struct Runner[E] {
-  priv cursor : Cursor[E]
-  priv target : &Target
-  priv mut elapsed : Double
-  priv mut done : Bool
+struct Runner[E] {
+  cursor : Cursor[E]
+  target : &Target
+  mut elapsed : Double
+  mut done : Bool
 }
 
 ///|

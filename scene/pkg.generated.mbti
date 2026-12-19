@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "bobzhang/cocos2d/scene"
 
 import {
@@ -17,9 +17,7 @@ import {
 #derive(Eq, Hash, @debug.Debug)
 pub struct ActionId(Int32)
 
-pub struct Actions[E] {
-  // private fields
-}
+type Actions[E]
 pub fn[E] Actions::is_running(Self[E], ActionId) -> Bool
 pub fn[E] Actions::length(Self[E]) -> Int32
 pub fn[E] Actions::new() -> Self[E]
@@ -81,9 +79,7 @@ pub(all) struct Mask {
 }
 pub fn Mask::Mask(@arena.Handle[Node], alpha_threshold? : Double, inverted? : Bool) -> Self
 
-pub struct Node {
-  // private fields
-}
+type Node
 
 pub struct NodeRef {
   id : @arena.Handle[Node]
@@ -145,9 +141,7 @@ pub(all) struct ParallaxOffset {
 }
 pub fn ParallaxOffset::ParallaxOffset(ratio? : @math.Vec2, offset? : @math.Vec2) -> Self
 
-pub struct Scene {
-  // private fields
-}
+type Scene
 pub fn Scene::add_behavior(Self, @arena.Handle[Node], &Behavior) -> BehaviorId
 pub fn Scene::behavior_count(Self) -> Int32
 pub fn Scene::child_named(Self, @arena.Handle[Node], String) -> @arena.Handle[Node]?

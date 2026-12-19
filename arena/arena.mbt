@@ -7,10 +7,10 @@ priv struct Slot[T] {
 ///|
 /// A slot map: O(1) insert, lookup and removal through generational handles.
 /// Freed slots are reused (most recently freed first).
-pub struct Arena[T] {
-  priv slots : Array[Slot[T]]
-  priv free : Array[Int32]
-  priv mut len : Int32
+struct Arena[T] {
+  slots : Array[Slot[T]]
+  free : Array[Int32]
+  mut len : Int32
 }
 
 ///|

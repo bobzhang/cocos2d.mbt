@@ -7,9 +7,9 @@
 /// When the value is removed, its slot's generation is bumped, so old handles
 /// are detected as stale instead of dangling.
 #warnings("-unused_type_variable")
-pub struct Handle[T] {
-  priv index : Int32
-  priv gen : Int32
+struct Handle[T] {
+  index : Int32
+  gen : Int32
 }
 
 ///|
