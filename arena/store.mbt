@@ -3,10 +3,10 @@
 /// cache-friendly iteration over a dense array. Games use one store per kind
 /// of per-node data (`Store[Node, Enemy]`, `Store[Node, Health]`), the
 /// MoonBit replacement for subclassing nodes.
-pub struct Store[K, V] {
-  priv sparse : Array[Int32] // handle index -> dense index, or -1
-  priv keys : Array[Handle[K]]
-  priv values : Array[V]
+struct Store[K, V] {
+  sparse : Array[Int32] // handle index -> dense index, or -1
+  keys : Array[Handle[K]]
+  values : Array[V]
 }
 
 ///|

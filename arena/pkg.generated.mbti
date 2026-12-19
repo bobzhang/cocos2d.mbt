@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "bobzhang/cocos2d/arena"
 
 import {
@@ -10,9 +10,7 @@ import {
 // Errors
 
 // Types and methods
-pub struct Arena[T] {
-  // private fields
-}
+type Arena[T]
 pub fn[T] Arena::contains(Self[T], Handle[T]) -> Bool
 pub fn[T] Arena::get(Self[T], Handle[T]) -> T?
 pub fn[T] Arena::insert(Self[T], T) -> Handle[T]
@@ -22,9 +20,7 @@ pub fn[T] Arena::new() -> Self[T]
 pub fn[T] Arena::remove(Self[T], Handle[T]) -> T?
 pub fn[T] Arena::replace(Self[T], Handle[T], T) -> Bool
 
-pub struct Handle[T] {
-  // private fields
-}
+type Handle[T]
 pub fn[T, U] Handle::cast(Self[T]) -> Self[U]
 pub fn[T] Handle::from_raw(Int32, gen? : Int32) -> Self[T]
 pub fn[T] Handle::generation(Self[T]) -> Int32
@@ -35,9 +31,7 @@ pub impl[T] Hash for Handle[T]
 pub impl[T] Show for Handle[T]
 pub impl[T] @debug.Debug for Handle[T]
 
-pub struct Store[K, V] {
-  // private fields
-}
+type Store[K, V]
 pub fn[K, V] Store::contains(Self[K, V], Handle[K]) -> Bool
 pub fn[K, V] Store::get(Self[K, V], Handle[K]) -> V?
 pub fn[K, V] Store::iter(Self[K, V]) -> Iter[(Handle[K], V)]

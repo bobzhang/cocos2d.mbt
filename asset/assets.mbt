@@ -93,24 +93,24 @@ fn ScopeRecord::prune(self : ScopeRecord) -> Unit {
 ///|
 /// Scoped, deduplicating asset manager. Backed by any `&AssetLoader`
 /// (`WebGpu`, `NativeGpu`, or a fake loader in tests).
-pub struct Assets {
-  priv manager_id : Int32
-  priv loader : &AssetLoader
-  priv mut next_scope : Int32
-  priv scopes_by_id : Map[Int32, ScopeRecord]
-  priv scopes_by_name : Map[String, Int32]
-  priv texts : Map[String, TextEntry]
-  priv textures : Map[String, TextureEntry]
+struct Assets {
+  manager_id : Int32
+  loader : &AssetLoader
+  mut next_scope : Int32
+  scopes_by_id : Map[Int32, ScopeRecord]
+  scopes_by_name : Map[String, Int32]
+  texts : Map[String, TextEntry]
+  textures : Map[String, TextureEntry]
   /// Replaced texture handles kept alive until all scopes that originally
   /// retained them have unloaded.
-  priv retired : Array[RetiredTexture]
+  retired : Array[RetiredTexture]
   /// Handles owned by this manager (destroyed once no active or retired entry
   /// references them, preventing premature destruction or double-free when a
   /// retired handle is re-registered in another scope).
-  priv owned_handles : Map[@arena.Handle[@render.Texture], Unit]
-  priv atlases : Map[String, CompoundEntry[AtlasAsset]]
-  priv fonts : Map[String, CompoundEntry[FontAsset]]
-  priv tilemaps : Map[String, CompoundEntry[TileMapAsset]]
+  owned_handles : Map[@arena.Handle[@render.Texture], Unit]
+  atlases : Map[String, CompoundEntry[AtlasAsset]]
+  fonts : Map[String, CompoundEntry[FontAsset]]
+  tilemaps : Map[String, CompoundEntry[TileMapAsset]]
 }
 
 ///|

@@ -3,13 +3,13 @@
 /// texture per tileset, in the map's tileset order. Changes to the layer
 /// (`set_gid`) show up on the next frame; animated tiles advance automatically
 /// when `Scene::update` runs.
-pub struct TileLayerView {
-  priv map : TileMap
-  priv layer : TileLayer
-  priv textures : Array[@arena.Handle[@render.Texture]]
-  priv filter : @render.Filter
-  priv has_animations : Bool
-  priv mut elapsed : Double
+struct TileLayerView {
+  map : TileMap
+  layer : TileLayer
+  textures : Array[@arena.Handle[@render.Texture]]
+  filter : @render.Filter
+  has_animations : Bool
+  mut elapsed : Double
 }
 
 ///|

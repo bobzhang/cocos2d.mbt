@@ -16,14 +16,14 @@ priv struct Listener {
 ///|
 /// Routes input events to listeners by priority and keeps a polling view of
 /// the keyboard and pointers (`is_down`, `pressed`, `pointer`).
-pub struct Input {
-  priv listeners : Array[Listener]
-  priv mut next : Int32
-  priv claims : Map[Int32, ListenerId] // pointer id -> claiming listener
-  priv down : Map[Key, Unit]
-  priv pressed_now : Map[Key, Unit]
-  priv released_now : Map[Key, Unit]
-  priv pointers : Map[Int32, @math.Vec2]
+struct Input {
+  listeners : Array[Listener]
+  mut next : Int32
+  claims : Map[Int32, ListenerId] // pointer id -> claiming listener
+  down : Map[Key, Unit]
+  pressed_now : Map[Key, Unit]
+  released_now : Map[Key, Unit]
+  pointers : Map[Int32, @math.Vec2]
 }
 
 ///|

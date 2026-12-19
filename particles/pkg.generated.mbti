@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "bobzhang/cocos2d/particles"
 
 import {
@@ -51,9 +51,7 @@ pub(all) struct Emitter {
 }
 pub fn Emitter::default() -> Self
 
-pub struct ParticleSystem {
-  // private fields
-}
+type ParticleSystem
 pub fn ParticleSystem::burst(Self, Int32) -> Unit
 pub fn ParticleSystem::count(Self) -> Int32
 pub fn ParticleSystem::emitter(Self) -> Emitter

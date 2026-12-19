@@ -60,12 +60,12 @@ extern "c" fn cc_audio_set_paused(paused : Int32) = "cc_audio_set_paused"
 /// Desktop audio backend powered by macOS CoreAudio (`AudioQueue`) and
 /// `ExtAudioFile`. Same methods as `WebAudio` so game code runs unchanged on
 /// both web and native.
-pub struct NativeAudio {
-  priv sounds : @arena.Arena[@audio.SoundInfo]
-  priv voices : @arena.Arena[@audio.VoiceInfo]
-  priv active_voices : Array[@audio.Voice]
-  priv mut master : Double
-  priv mut paused : Bool
+struct NativeAudio {
+  sounds : @arena.Arena[@audio.SoundInfo]
+  voices : @arena.Arena[@audio.VoiceInfo]
+  active_voices : Array[@audio.Voice]
+  mut master : Double
+  mut paused : Bool
 }
 
 ///|

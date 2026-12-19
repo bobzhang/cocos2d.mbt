@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "bobzhang/cocos2d/input"
 
 import {
@@ -13,9 +13,7 @@ import {
 // Errors
 
 // Types and methods
-pub struct Input {
-  // private fields
-}
+type Input
 pub fn Input::axis(Self, Key, Key) -> Double
 pub fn Input::cancel_claims(Self, @scene.Scene, only_unpaused? : Bool) -> Unit
 pub fn Input::dispatch(Self, @scene.Scene, InputEvent, paused? : Bool) -> Unit

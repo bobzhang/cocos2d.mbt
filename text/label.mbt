@@ -6,16 +6,16 @@
 /// let (id, label) = @text.spawn_label(scene, font, pages, "Hello", pos=..)
 /// label.set_text(scene, id, "Score 10")
 /// ```
-pub struct Label {
-  priv font : Font
-  priv pages : Array[@arena.Handle[@render.Texture]]
-  priv mut text : String
-  priv mut layout : TextLayout
-  priv align : Align
-  priv max_width : Double?
-  priv line_spacing : Double
-  priv scale : Double
-  priv filter : @render.Filter
+struct Label {
+  font : Font
+  pages : Array[@arena.Handle[@render.Texture]]
+  mut text : String
+  mut layout : TextLayout
+  align : Align
+  max_width : Double?
+  line_spacing : Double
+  scale : Double
+  filter : @render.Filter
 }
 
 ///|

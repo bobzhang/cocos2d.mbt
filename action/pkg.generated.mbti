@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "bobzhang/cocos2d/action"
 
 import {
@@ -99,9 +99,7 @@ pub fn Props::Props(pos? : @math.Vec2, rotation? : Double, scale? : @math.Vec2, 
 pub fn Props::copy(Self) -> Self
 pub impl Target for Props
 
-pub struct Runner[E] {
-  // private fields
-}
+type Runner[E]
 pub fn[E] Runner::elapsed(Self[E]) -> Double
 pub fn[E] Runner::is_done(Self[E]) -> Bool
 pub fn[E] Runner::step(Self[E], Double) -> Array[E]

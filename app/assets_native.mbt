@@ -1,7 +1,7 @@
 ///|
 /// Adapter implementing `@asset.AssetLoader` over `NativeGpu`.
-pub struct GpuLoader {
-  priv gpu : Gpu
+struct GpuLoader {
+  gpu : Gpu
 }
 
 ///|

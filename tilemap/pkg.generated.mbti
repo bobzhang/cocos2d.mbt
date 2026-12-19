@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "bobzhang/cocos2d/tilemap"
 
 import {
@@ -81,9 +81,7 @@ pub struct TileLayer {
 pub fn TileLayer::gid(Self, Int32, Int32) -> Int32
 pub fn TileLayer::set_gid(Self, Int32, Int32, Int32) -> Unit
 
-pub struct TileLayerView {
-  // private fields
-}
+type TileLayerView
 pub fn TileLayerView::new(TileMap, TileLayer, Array[@arena.Handle[@render.Texture]], filter? : @render.Filter) -> Self
 pub fn TileLayerView::time(Self) -> Double
 pub impl @scene.Draw for TileLayerView

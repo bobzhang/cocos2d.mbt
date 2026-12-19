@@ -20,18 +20,18 @@ priv struct Particle {
 /// `Director` steps it every frame (`Scene::update`) and the node's position
 /// is the emitter. The node's color tints and its opacity fades the
 /// particles.
-pub struct ParticleSystem {
-  priv mut emitter : Emitter
-  priv image : @scene.Image
-  priv particles : Array[Particle]
-  priv mut carry : Double // fractional particles owed
-  priv mut elapsed : Double
-  priv mut emitting : Bool
-  priv mut pending_burst : Int32
-  priv rng : @random.Rand
+struct ParticleSystem {
+  mut emitter : Emitter
+  image : @scene.Image
+  particles : Array[Particle]
+  mut carry : Double // fractional particles owed
+  mut elapsed : Double
+  mut emitting : Bool
+  mut pending_burst : Int32
+  rng : @random.Rand
   // The image's texture corners, computed once (bottom-left, bottom-right,
   // top-right, top-left).
-  priv uvs : FixedArray[(Double, Double)]
+  uvs : FixedArray[(Double, Double)]
 }
 
 ///|
