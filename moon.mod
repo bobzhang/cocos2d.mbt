@@ -1,6 +1,6 @@
 name = "bobzhang/cocos2d"
 
-version = "0.0.1"
+version = "0.0.2"
 
 repository = "https://github.com/bobzhang/cocos2d.mbt"
 
