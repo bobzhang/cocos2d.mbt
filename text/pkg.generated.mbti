@@ -36,21 +36,21 @@ pub struct Font {
   pages : Array[String]
   // private fields
 }
+pub fn Font::Font(line_height~ : Double, base~ : Double, page_size~ : @math.Size, pages? : Array[String]) -> Self
 pub fn Font::add_glyph(Self, Char, Glyph) -> Unit
 pub fn Font::add_kerning(Self, Char, Char, Double) -> Unit
 pub fn Font::glyph(Self, Char) -> Glyph?
 pub fn Font::glyph_count(Self) -> Int32
 pub fn Font::kerning(Self, Char, Char) -> Double
 pub fn Font::layout(Self, String, align? : Align, max_width? : Double, line_spacing? : Double, scale? : Double) -> TextLayout
-pub fn Font::new(line_height~ : Double, base~ : Double, page_size~ : @math.Size, pages? : Array[String]) -> Self
 
 pub struct FontFace {
   font : Font
   pages : Array[@arena.Handle[@render.Texture]]
   scale : Double
 }
+pub fn FontFace::FontFace(Font, Array[@arena.Handle[@render.Texture]], scale? : Double) -> Self
 pub fn FontFace::label(Self, String, align? : Align, max_width? : Double, line_spacing? : Double) -> Label
-pub fn FontFace::new(Font, Array[@arena.Handle[@render.Texture]], scale? : Double) -> Self
 pub fn FontFace::spawn(Self, @scene.Scene, String, pos~ : @math.Vec2, anchor? : @math.Vec2, align? : Align, max_width? : Double, line_spacing? : Double, color? : @math.Color, parent? : @arena.Handle[@scene.Node], z? : Int32) -> (@arena.Handle[@scene.Node], Label)
 
 #derive(Eq, @debug.Debug)
@@ -62,8 +62,8 @@ pub(all) struct Glyph {
 }
 
 type Label
+pub fn Label::Label(Font, Array[@arena.Handle[@render.Texture]], String, align? : Align, max_width? : Double, line_spacing? : Double, scale? : Double, filter? : @render.Filter) -> Self
 pub fn Label::layout(Self) -> TextLayout
-pub fn Label::new(Font, Array[@arena.Handle[@render.Texture]], String, align? : Align, max_width? : Double, line_spacing? : Double, scale? : Double, filter? : @render.Filter) -> Self
 pub fn Label::set_text(Self, @scene.Scene, @arena.Handle[@scene.Node], String) -> Unit
 pub fn Label::size(Self) -> @math.Size
 pub fn Label::text(Self) -> String

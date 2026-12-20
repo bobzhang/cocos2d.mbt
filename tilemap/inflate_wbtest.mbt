@@ -1,6 +1,6 @@
 ///|
 fn inflate_raw_test(data : Bytes) -> Bytes raise MapError {
-  let reader = BitReader::new(data)
+  let reader = BitReader(data)
   let out : Array[Byte] = []
   inflate_reader(reader, out, 64 * 1024 * 1024)
   Bytes::from_array(out)

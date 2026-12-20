@@ -48,8 +48,8 @@ pub struct PixelText {
   pixel : Double
   // private fields
 }
+pub fn PixelText::PixelText(String, pixel? : Double) -> Self
 pub fn PixelText::measure(Self) -> @math.Size
-pub fn PixelText::new(String, pixel? : Double) -> Self
 pub fn PixelText::set(Self, @scene.Scene, @arena.Handle[@scene.Node], String) -> Unit
 pub fn PixelText::text(Self) -> String
 pub impl @scene.Draw for PixelText

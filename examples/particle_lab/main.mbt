@@ -30,7 +30,7 @@ fn main {
       return
     }
   }
-  let d : Lab = @director.Director::new(@render.Camera2D(design))
+  let d : Lab = @director.Director(@render.Camera2D(design))
   let s = d.scene
   let family = "ui-rounded, \"SF Pro Rounded\", \"Nunito\", system-ui, sans-serif"
   let small = gpu.system_font(family~, size=11, weight="600")
@@ -61,43 +61,37 @@ fn main {
     {
       name: "Fire",
       hint: "additive glow, rising, yellow to red",
-      system: @particles.ParticleSystem::new(@particles.fire(), glow(Additive)),
+      system: @particles.ParticleSystem(@particles.fire(), glow(Additive)),
       home: v(240, 110),
     },
     {
       name: "Smoke",
       hint: "normal blending, growing and drifting",
-      system: @particles.ParticleSystem::new(@particles.smoke(), glow(Normal)),
+      system: @particles.ParticleSystem(@particles.smoke(), glow(Normal)),
       home: v(240, 100),
     },
     {
       name: "Fountain",
       hint: "gravity arcs",
-      system: @particles.ParticleSystem::new(
-        @particles.fountain(),
-        glow(Additive),
-      ),
+      system: @particles.ParticleSystem(@particles.fountain(), glow(Additive)),
       home: v(240, 80),
     },
     {
       name: "Galaxy",
       hint: "radial pull + tangential swirl",
-      system: @particles.ParticleSystem::new(
-        @particles.galaxy(),
-        glow(Additive),
-      ),
+      system: @particles.ParticleSystem(@particles.galaxy(), glow(Additive)),
       home: v(240, 180),
     },
     {
       name: "Snow",
       hint: "wide spawn area, slow fall, spin",
-      system: @particles.ParticleSystem::new(@particles.snow(), glow(Normal)),
+      system: @particles.ParticleSystem(@particles.snow(), glow(Normal)),
       home: v(240, 330),
     },
     {
       name: "Sparkle",
       hint: "one-shot burst: tap to fire again",
-      system: @particles.ParticleSystem::new(@particles.sparkle(), star),
+      system: @particles.ParticleSystem(@particles.sparkle(), star),
       home: v(240, 170),
     },
   ]

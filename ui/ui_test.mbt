@@ -5,7 +5,7 @@ fn v(x : Double, y : Double) -> @math.Vec2 {
 
 ///|
 fn test_font() -> @text.FontFace {
-  let font = @text.Font::new(
+  let font = @text.Font(
     line_height=10.0,
     base=8.0,
     page_size=@math.Size(64, 64),
@@ -18,13 +18,13 @@ fn test_font() -> @text.FontFace {
       page: 0,
     })
   }
-  @text.FontFace::new(font, [@arena.Handle::from_raw(3)])
+  @text.FontFace(font, [@arena.Handle::from_raw(3)])
 }
 
 ///|
 test "button: press scale, drag off/back, click, consume and disabled state" {
-  let s = @scene.Scene::new()
-  let inp = @input.Input::new()
+  let s = @scene.Scene()
+  let inp = @input.Input()
   let img = @scene.Image(@arena.Handle::from_raw(0), @math.Size(32, 32))
   let clicks = Ref(0)
   let behind_hits = Ref(0)
@@ -36,7 +36,7 @@ test "button: press scale, drag off/back, click, consume and disabled state" {
     }
     Pass
   })
-  let btn = @ui.Button::new(
+  let btn = @ui.Button(
     s,
     inp,
     visual=NineSlice(img, @scene.Insets::uniform(6)),
@@ -92,9 +92,9 @@ test "button: press scale, drag off/back, click, consume and disabled state" {
 
 ///|
 test "progress bar: horizontal bar modes and ASCII snapshots" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let bar_tex = @scene.Image(@arena.Handle::from_raw(0), @math.Size(32, 16))
-  let bar = @ui.ProgressBar::new(
+  let bar = @ui.ProgressBar(
     s,
     size=@math.Size(160, 20),
     value=0.5,
@@ -139,8 +139,8 @@ test "progress bar: horizontal bar modes and ASCII snapshots" {
 
 ///|
 test "progress bar: radial CW and CCW modes" {
-  let s = @scene.Scene::new()
-  let bar = @ui.ProgressBar::new(
+  let s = @scene.Scene()
+  let bar = @ui.ProgressBar(
     s,
     size=@math.Size(80, 80),
     value=0.25,
@@ -186,12 +186,12 @@ test "progress bar: radial CW and CCW modes" {
 
 ///|
 test "button swaps pressed/disabled visuals and progress bar honors vertical + NineSlice + padding" {
-  let s = @scene.Scene::new()
-  let inp = @input.Input::new()
+  let s = @scene.Scene()
+  let inp = @input.Input()
   let norm = @scene.Image(@arena.Handle::from_raw(0), @math.Size(40, 20))
   let down = @scene.Image(@arena.Handle::from_raw(1), @math.Size(40, 20))
   let off = @scene.Image(@arena.Handle::from_raw(2), @math.Size(40, 20))
-  let btn = @ui.Button::new(
+  let btn = @ui.Button(
     s,
     inp,
     visual=Sprite(norm),
@@ -211,7 +211,7 @@ test "button swaps pressed/disabled visuals and progress bar honors vertical + N
   btn.destroy()
   // Vertical BottomToTop progress bar with NineSlice fill and padding.
   let fill_img = @scene.Image(@arena.Handle::from_raw(0), @math.Size(16, 16))
-  let vbar = @ui.ProgressBar::new(
+  let vbar = @ui.ProgressBar(
     s,
     size=@math.Size(40, 80),
     value=0.5,
@@ -240,8 +240,8 @@ test "button swaps pressed/disabled visuals and progress bar honors vertical + N
 
 ///|
 test "button honors cancel, focus_lost, external scale on disable, and clip/mask containment" {
-  let s = @scene.Scene::new()
-  let inp = @input.Input::new()
+  let s = @scene.Scene()
+  let inp = @input.Input()
   let clicks = Ref(0)
   // Clipped parent panel [0..60] × [0..60]; button spans [20..100] × [15..45]
   // so [60..100] is clipped out!
@@ -255,7 +255,7 @@ test "button honors cancel, focus_lost, external scale on disable, and clip/mask
     size=@math.Size(10, 60),
   )
   s.node(panel).set_mask(Some(@scene.Mask(hole, inverted=true)))
-  let btn = @ui.Button::new(
+  let btn = @ui.Button(
     s,
     inp,
     visual=Solid,
@@ -317,7 +317,7 @@ test "button honors cancel, focus_lost, external scale on disable, and clip/mask
 
 ///|
 test "progress bar crops trimmed atlas sprites against untrimmed source_size" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   // 100×20 untrimmed bar with 10px trimmed off left and right -> packed 80×20 at offset (10, 0).
   let trimmed = @scene.Image(
     @arena.Handle::from_raw(0),
@@ -326,7 +326,7 @@ test "progress bar crops trimmed atlas sprites against untrimmed source_size" {
     offset=v(10, 0),
     source_size=@math.Size(100, 20),
   )
-  let bar = @ui.ProgressBar::new(
+  let bar = @ui.ProgressBar(
     s,
     size=@math.Size(100, 20),
     value=0.5,
@@ -350,7 +350,7 @@ test "progress bar crops trimmed atlas sprites against untrimmed source_size" {
     offset=v(20, 20),
     source_size=@math.Size(100, 100),
   )
-  let rbar = @ui.ProgressBar::new(
+  let rbar = @ui.ProgressBar(
     s,
     size=@math.Size(100, 100),
     value=0.25,

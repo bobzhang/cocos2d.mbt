@@ -16,11 +16,11 @@ pub struct WebAudio {
 
 ///|
 /// Create a WebAudio engine. Safe to call at startup before any user gesture.
-pub fn WebAudio::new() -> WebAudio {
+pub fn WebAudio::WebAudio() -> WebAudio {
   {
     state: js_audio_create(),
-    sounds: @arena.Arena::new(),
-    voices: @arena.Arena::new(),
+    sounds: @arena.Arena(),
+    voices: @arena.Arena(),
     voice_handles: {},
     master: 1.0,
     paused: false,

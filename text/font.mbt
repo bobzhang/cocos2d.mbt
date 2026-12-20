@@ -32,7 +32,7 @@ pub struct Font {
 }
 
 ///|
-pub fn Font::new(
+pub fn Font::Font(
   line_height~ : Double,
   base~ : Double,
   page_size~ : @math.Size,

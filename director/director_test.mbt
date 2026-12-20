@@ -5,7 +5,7 @@ fn v(x : Double, y : Double) -> @math.Vec2 {
 
 ///|
 fn director() -> @director.Director[String] {
-  @director.Director::new(@render.Camera2D(@math.Size(100, 100)))
+  @director.Director(@render.Camera2D(@math.Size(100, 100)))
 }
 
 ///|

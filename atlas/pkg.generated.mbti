@@ -29,12 +29,12 @@ pub struct Atlas {
   size : @math.Size
   // private fields
 }
+pub fn Atlas::Atlas(image? : String, size~ : @math.Size) -> Self
 pub fn Atlas::add(Self, String, SpriteFrame) -> Unit
 pub fn Atlas::frame(Self, String) -> SpriteFrame?
 pub fn Atlas::image(Self, @arena.Handle[@render.Texture], String, blend? : @render.Blend, filter? : @render.Filter) -> @scene.Image?
 pub fn Atlas::images(Self, @arena.Handle[@render.Texture], Array[String], blend? : @render.Blend, filter? : @render.Filter) -> Array[@scene.Image]
 pub fn Atlas::names(Self) -> Array[String]
-pub fn Atlas::new(image? : String, size~ : @math.Size) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Packing {

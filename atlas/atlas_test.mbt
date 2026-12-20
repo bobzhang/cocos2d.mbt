@@ -134,7 +134,7 @@ test "compose copies pixels and extrudes edges" {
 test "rotated + trimmed frames render in the right place with the right uvs" {
   let a = @atlas.parse_texturepacker(hash_json)
   let tex = @arena.Handle::from_raw(0)
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let hero = a.image(tex, "hero.png").unwrap()
   let coin = a.image(tex, "coin.png").unwrap()
   let h = s.spawn(visual=Sprite(hero), anchor=@math.zero)

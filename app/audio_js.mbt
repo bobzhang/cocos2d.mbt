@@ -14,5 +14,5 @@ pub type Voice = @audio.Voice
 /// Open the platform audio engine. Safe to call before the first user gesture
 /// (WebAudio creates and unlocks its `AudioContext` lazily on first input).
 pub fn open_audio() -> Audio {
-  @web.WebAudio::new()
+  @web.WebAudio()
 }

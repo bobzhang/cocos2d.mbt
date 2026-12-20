@@ -25,7 +25,7 @@ impl @scene.Behavior for LogBehavior with fn on_exit(self, scene, id) {
 
 ///|
 test "behavior lifecycle: enter, update, destroy subtree exits children first" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let log = []
   let parent = s.spawn(name="parent", pos=@math.Vec2(10, 0))
   let child = s.spawn(parent~, name="child", pos=@math.Vec2(5, 0))
@@ -56,7 +56,7 @@ test "behavior lifecycle: enter, update, destroy subtree exits children first" {
 
 ///|
 test "behavior remove_behavior and Scene::exit run on_exit once" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let log = []
   let a = s.spawn(name="a")
   let b = s.spawn(name="b")
@@ -98,7 +98,7 @@ impl @scene.Behavior for SelfDestructBehavior with fn on_exit(self, scene, id) {
 
 ///|
 test "behavior destroying its own node and re-entrant destroy in on_exit" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let log = []
   let n = s.spawn(name="n")
   let _ = s.add_behavior(n, SelfDestructBehavior::{ log, })

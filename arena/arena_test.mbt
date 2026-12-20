@@ -5,7 +5,7 @@ struct Tex {
 
 ///|
 test "arena: insert, get, remove, stale handles" {
-  let a : @arena.Arena[Tex] = @arena.Arena::new()
+  let a : @arena.Arena[Tex] = @arena.Arena()
   let h1 = a.insert({ w: 1, })
   let h2 = a.insert({ w: 2, })
   debug_inspect(
@@ -49,8 +49,8 @@ test "arena: insert, get, remove, stale handles" {
 
 ///|
 test "store: sparse set keyed by handles" {
-  let a : @arena.Arena[Tex] = @arena.Arena::new()
-  let s : @arena.Store[Tex, String] = @arena.Store::new()
+  let a : @arena.Arena[Tex] = @arena.Arena()
+  let s : @arena.Store[Tex, String] = @arena.Store()
   let h1 = a.insert({ w: 1, })
   let h2 = a.insert({ w: 2, })
   let h3 = a.insert({ w: 3, })
@@ -89,7 +89,7 @@ test "store: sparse set keyed by handles" {
 
 ///|
 test "arena: replace keeps the handle valid" {
-  let a : @arena.Arena[Tex] = @arena.Arena::new()
+  let a : @arena.Arena[Tex] = @arena.Arena()
   let h = a.insert({ w: 1, })
   debug_inspect(
     (a.replace(h, { w: 9, }), a.get(h).map(t => t.w)),

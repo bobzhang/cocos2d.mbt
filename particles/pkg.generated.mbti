@@ -52,11 +52,11 @@ pub(all) struct Emitter {
 pub fn Emitter::default() -> Self
 
 type ParticleSystem
+pub fn ParticleSystem::ParticleSystem(Emitter, @scene.Image, seed? : Int32) -> Self
 pub fn ParticleSystem::burst(Self, Int32) -> Unit
 pub fn ParticleSystem::count(Self) -> Int32
 pub fn ParticleSystem::emitter(Self) -> Emitter
 pub fn ParticleSystem::is_done(Self) -> Bool
-pub fn ParticleSystem::new(Emitter, @scene.Image, seed? : Int32) -> Self
 pub fn ParticleSystem::restart(Self) -> Unit
 pub fn ParticleSystem::set_emitter(Self, Emitter) -> Unit
 pub fn ParticleSystem::stop(Self) -> Unit

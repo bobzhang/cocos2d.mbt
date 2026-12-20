@@ -21,7 +21,7 @@ struct FakeLoader {
 }
 
 ///|
-fn FakeLoader::new(
+fn FakeLoader::FakeLoader(
   texts~ : Map[String, String] = Map([]),
   textures~ : Map[String, (Int32, Int32)] = Map([]),
   immediate~ : Bool = false,
@@ -179,11 +179,8 @@ test "path normalization and relative resolution" {
 
 ///|
 test "concurrent load deduplication and shared-scope lifetimes" {
-  let loader = FakeLoader::new(textures={
-    "hero.png": (32, 32),
-    "bg.png": (64, 64),
-  })
-  let assets = @asset.Assets::new(loader)
+  let loader = FakeLoader(textures={ "hero.png": (32, 32), "bg.png": (64, 64) })
+  let assets = @asset.Assets(loader)
   let s1 = assets.scope("level_1")
   let s2 = assets.scope("ui")
   // Same path requested concurrently across two scopes (with `./` alias):
@@ -225,11 +222,11 @@ test "concurrent load deduplication and shared-scope lifetimes" {
 
 ///|
 test "unloading a scope mid-flight frees cancelled textures and preserves shared ones" {
-  let loader = FakeLoader::new(textures={
+  let loader = FakeLoader(textures={
     "solo.png": (16, 16),
     "shared.png": (16, 16),
   })
-  let assets = @asset.Assets::new(loader)
+  let assets = @asset.Assets(loader)
   let s1 = assets.scope("temp")
   let s2 = assets.scope("keep")
   let solo = assets.load_texture("solo.png", scope=s1)
@@ -258,11 +255,11 @@ test "load_atlas loads JSON + image, shares across scopes, and reports InvalidAt
   let atlas_json =
     #|{"frames":{"hero":{"frame":{"x":0,"y":0,"w":16,"h":16}}},
     #| "meta":{"image":"sprites.png","size":{"w":64,"h":64}}}
-  let loader = FakeLoader::new(
+  let loader = FakeLoader(
     texts={ "art/ui.json": atlas_json, "art/bad.json": "{not json" },
     textures={ "art/sprites.png": (64, 64) },
   )
-  let assets = @asset.Assets::new(loader)
+  let assets = @asset.Assets(loader)
   let s1 = assets.scope("s1")
   let s2 = assets.scope("s2")
   let l1 = assets.load_atlas("art/ui.json", scope=s1)
@@ -299,11 +296,11 @@ test "load_font loads multi-page BMFont in page order even when pages finish out
     #|page id=1 file="page1.png"
     #|char id=65 x=0 y=0 width=10 height=12 xoffset=0 yoffset=0 xadvance=10 page=0
     #|char id=66 x=0 y=0 width=10 height=12 xoffset=0 yoffset=0 xadvance=10 page=1
-  let loader = FakeLoader::new(texts={ "fonts/ui.fnt": fnt }, textures={
+  let loader = FakeLoader(texts={ "fonts/ui.fnt": fnt }, textures={
     "fonts/page0.png": (64, 64),
     "fonts/page1.png": (64, 64),
   })
-  let assets = @asset.Assets::new(loader)
+  let assets = @asset.Assets(loader)
   let scope = assets.scope("ui")
   let fl = assets.load_font("fonts/ui.fnt", scope~)
   assert_true(loader.complete_text("fonts/ui.fnt"))
@@ -336,18 +333,18 @@ test "load_tilemap resolves external .tsj tilesets, base64/zlib layers, and rend
   let tsj_json =
     #|{"name":"ground","image":"../img/ground.png","imagewidth":20,"imageheight":20,
     #| "tilewidth":10,"tileheight":10,"columns":2,"tilecount":4}
-  let loader = FakeLoader::new(
+  let loader = FakeLoader(
     texts={ "maps/level1.tmj": map_json, "maps/tilesets/ground.tsj": tsj_json },
     textures={ "maps/img/ground.png": (20, 20) },
   )
-  let assets = @asset.Assets::new(loader)
+  let assets = @asset.Assets(loader)
   let scope = assets.scope("level_1")
   let ml = assets.load_tilemap("maps/level1.tmj", scope~)
   loader.flush_all()
   let tm = ml.get().unwrap()
   assert_eq(tm.textures.length(), 1)
   assert_eq(loader.texture_calls, ["maps/img/ground.png"])
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let _ = tm.spawn_layers(s)
   inspect(
     s.render(@render.Camera2D(@math.Size(40, 30))).to_ascii(cols=8, rows=6),
@@ -366,11 +363,11 @@ test "load_tilemap resolves external .tsj tilesets, base64/zlib layers, and rend
 
 ///|
 test "Director async script helpers (Load::wait and Assets::wait_scope)" {
-  let loader = FakeLoader::new(texts={ "story.txt": "Once upon a time" }, textures={
+  let loader = FakeLoader(texts={ "story.txt": "Once upon a time" }, textures={
     "hero.png": (32, 32),
   })
-  let assets = @asset.Assets::new(loader)
-  let d : @director.Director[Unit] = @director.Director::new(
+  let assets = @asset.Assets(loader)
+  let d : @director.Director[Unit] = @director.Director(
     @render.Camera2D(@math.Size(100, 100)),
   )
   let log : Array[String] = []
@@ -398,11 +395,8 @@ test "Director async script helpers (Load::wait and Assets::wait_scope)" {
   assert_eq(log, ["loading", "ready:Once upon a time:32"])
   assert_eq(d.take_errors().length(), 0)
   // Synchronous loader (like NativeGpu) resolves immediately without hanging.
-  let sync_loader = FakeLoader::new(
-    texts={ "missing.txt": "ok" },
-    immediate=true,
-  )
-  let sync_assets = @asset.Assets::new(sync_loader)
+  let sync_loader = FakeLoader(texts={ "missing.txt": "ok" }, immediate=true)
+  let sync_assets = @asset.Assets(sync_loader)
   let s2 = sync_assets.scope("sync")
   let caught : Array[String] = []
   let _ = d.script(() => {
@@ -417,7 +411,7 @@ test "Director async script helpers (Load::wait and Assets::wait_scope)" {
 
 ///|
 test "register_texture allows procedural textures in scopes without backend fetch" {
-  let loader = FakeLoader::new(
+  let loader = FakeLoader(
     texts={
       "world.tmj": "{\"width\":1,\"height\":1,\"tilewidth\":16,\"tileheight\":16," +
       "\"tilesets\":[{\"firstgid\":1,\"name\":\"t\",\"image\":\"proc.png\"," +
@@ -426,7 +420,7 @@ test "register_texture allows procedural textures in scopes without backend fetc
     },
     immediate=true,
   )
-  let assets = @asset.Assets::new(loader)
+  let assets = @asset.Assets(loader)
   let scope = assets.scope("level")
   let h : @arena.Handle[@render.Texture] = @arena.Handle::from_raw(42)
   let _ = assets.register_texture("proc.png", h, @math.Size(16, 16), scope~)
@@ -440,9 +434,9 @@ test "register_texture allows procedural textures in scopes without backend fetc
 
 ///|
 test "unloading a scope wakes waiting Director scripts with Unloaded; failed loads can retry" {
-  let loader = FakeLoader::new()
-  let assets = @asset.Assets::new(loader)
-  let d : @director.Director[Unit] = @director.Director::new(
+  let loader = FakeLoader()
+  let assets = @asset.Assets(loader)
+  let d : @director.Director[Unit] = @director.Director(
     @render.Camera2D(@math.Size(100, 100)),
   )
   let scope = assets.scope("cutscene")
@@ -472,10 +466,10 @@ test "unloading a scope wakes waiting Director scripts with Unloaded; failed loa
 
 ///|
 test "cross-manager scope isolation and Load::result Pending error" {
-  let la = FakeLoader::new(texts={ "a.txt": "alpha" }, immediate=true)
-  let lb = FakeLoader::new(texts={ "a.txt": "beta" })
-  let a = @asset.Assets::new(la)
-  let b = @asset.Assets::new(lb)
+  let la = FakeLoader(texts={ "a.txt": "alpha" }, immediate=true)
+  let lb = FakeLoader(texts={ "a.txt": "beta" })
+  let a = @asset.Assets(la)
+  let b = @asset.Assets(lb)
   let sa = a.scope("shared_name")
   let sb = b.scope("shared_name")
   let _ = a.load_text("a.txt", scope=sa)
@@ -509,12 +503,12 @@ test "register_texture preserves handles retained by other scopes and frees inac
   let atlas_json =
     #|{"frames":{"hero":{"frame":{"x":0,"y":0,"w":16,"h":16}}},
     #| "meta":{"image":"sprites.png","size":{"w":64,"h":64}}}
-  let loader = FakeLoader::new(
+  let loader = FakeLoader(
     texts={ "ui.json": atlas_json },
     textures={ "sprites.png": (64, 64) },
     immediate=true,
   )
-  let assets = @asset.Assets::new(loader)
+  let assets = @asset.Assets(loader)
   let s1 = assets.scope("s1")
   let s2 = assets.scope("s2")
   let a1 = assets.load_atlas("ui.json", scope=s1).get().unwrap()
@@ -550,7 +544,7 @@ test "register_texture preserves handles retained by other scopes and frees inac
 
 ///|
 test "compound parse failures evict bad descriptors so retries refetch fresh text" {
-  let loader = FakeLoader::new(
+  let loader = FakeLoader(
     texts={
       "bad.json": "{broken",
       "map.tmj": "{\"width\":1,\"height\":1,\"tilewidth\":10,\"tileheight\":10,\"tilesets\":[{\"firstgid\":1,\"source\":\"ext.tsj\"}],\"layers\":[{\"type\":\"tilelayer\",\"name\":\"g\",\"width\":1,\"height\":1,\"data\":[1]}]}",
@@ -559,7 +553,7 @@ test "compound parse failures evict bad descriptors so retries refetch fresh tex
     textures={ "sprites.png": (64, 64), "tiles.png": (10, 10) },
     immediate=true,
   )
-  let assets = @asset.Assets::new(loader)
+  let assets = @asset.Assets(loader)
   let s = assets.scope("retry_compound")
   let bad_atlas = assets.load_atlas("bad.json", scope=s)
   assert_true(bad_atlas.error() is Some(InvalidAtlas(path="bad.json", ..)))
@@ -616,11 +610,11 @@ test "in-flight multi-page load_font picks up register_texture replacement witho
     #|page id=1 file="page1.png"
     #|char id=65 x=0 y=0 width=10 height=12 xoffset=0 yoffset=0 xadvance=10 page=0
     #|char id=66 x=0 y=0 width=10 height=12 xoffset=0 yoffset=0 xadvance=10 page=1
-  let loader = FakeLoader::new(texts={ "fonts/ui.fnt": fnt }, textures={
+  let loader = FakeLoader(texts={ "fonts/ui.fnt": fnt }, textures={
     "fonts/page0.png": (64, 64),
     "fonts/page1.png": (64, 64),
   })
-  let assets = @asset.Assets::new(loader)
+  let assets = @asset.Assets(loader)
   let s1 = assets.scope("s1")
   let s2 = assets.scope("s2")
   let fl = assets.load_font("fonts/ui.fnt", scope=s1)
@@ -654,8 +648,8 @@ test "in-flight multi-page load_font picks up register_texture replacement witho
 
 ///|
 test "re-registering a retired texture handle preserves ownership until all scopes unload" {
-  let loader = FakeLoader::new(textures={ "a.png": (16, 16) }, immediate=true)
-  let assets = @asset.Assets::new(loader)
+  let loader = FakeLoader(textures={ "a.png": (16, 16) }, immediate=true)
+  let assets = @asset.Assets(loader)
   let s1 = assets.scope("s1")
   let s2 = assets.scope("s2")
   let s3 = assets.scope("s3")
@@ -692,12 +686,12 @@ test "load_font supports sparse BMFont page IDs" {
     #|common lineHeight=20 base=16 scaleW=64 scaleH=64 pages=3
     #|page id=2 file="c.png"
     #|char id=67 x=0 y=0 width=10 height=12 xoffset=0 yoffset=0 xadvance=10 page=2
-  let loader = FakeLoader::new(
+  let loader = FakeLoader(
     texts={ "fonts/sparse.fnt": sparse_fnt },
     textures={ "fonts/c.png": (64, 64) },
     immediate=true,
   )
-  let assets = @asset.Assets::new(loader)
+  let assets = @asset.Assets(loader)
   let scope = assets.scope("ui")
   let fa = assets.load_font("fonts/sparse.fnt", scope~).get().unwrap()
   assert_eq(loader.texture_calls, ["fonts/c.png"])

@@ -1,7 +1,7 @@
 ///|
 test "parallax shifts children by their ratios in to_world, render and hit-test" {
-  let s = @scene.Scene::new()
-  let bg = @scene.Parallax::new(s, name="bg")
+  let s = @scene.Scene()
+  let bg = @scene.Parallax(s, name="bg")
   let sky = s.spawn(visual=sprite(0, 20, 20), anchor=@math.zero, name="sky")
   let hills = s.spawn(visual=sprite(1, 20, 20), anchor=@math.zero, name="hills")
   let fg = s.spawn(visual=sprite(2, 20, 20), anchor=@math.zero, name="fg")
@@ -43,11 +43,11 @@ test "parallax shifts children by their ratios in to_world, render and hit-test"
 
 ///|
 test "parallax works with MoveBy action and child local pos" {
-  let s = @scene.Scene::new()
-  let bg = @scene.Parallax::new(s)
+  let s = @scene.Scene()
+  let bg = @scene.Parallax(s)
   let cloud = s.spawn(pos=v(10, 5))
   bg.add(cloud, ratio=v(0.25, 0.5), offset=v(100, 20))
-  let acts : @scene.Actions[Unit] = @scene.Actions::new()
+  let acts : @scene.Actions[Unit] = @scene.Actions()
   let _ = acts.run(s, bg.node, @action.MoveBy(v(200, 40), dur=1.0))
   let _ = acts.step(s, 1.0)
   // World pos = (200 * 0.25 + 100 + 10, 40 * 0.5 + 20 + 5) = (160, 45).
@@ -56,8 +56,8 @@ test "parallax works with MoveBy action and child local pos" {
 
 ///|
 test "parallax compensates in world space under scaled and rotated parent" {
-  let s = @scene.Scene::new()
-  let bg = @scene.Parallax::new(s, pos=v(100, 0))
+  let s = @scene.Scene()
+  let bg = @scene.Parallax(s, pos=v(100, 0))
   s.node(bg.node).set_scale(v(2, 2))
   let sky = s.spawn()
   bg.add(sky, ratio=v(0.0, 0.0), offset=v(0, 0))

@@ -10,7 +10,7 @@ struct Store[K, V] {
 }
 
 ///|
-pub fn[K, V] Store::new() -> Store[K, V] {
+pub fn[K, V] Store::Store() -> Store[K, V] {
   { sparse: [], keys: [], values: [], }
 }
 

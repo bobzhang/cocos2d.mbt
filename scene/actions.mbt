@@ -21,7 +21,7 @@ struct Actions[E] {
 }
 
 ///|
-pub fn[E] Actions::new() -> Actions[E] {
+pub fn[E] Actions::Actions() -> Actions[E] {
   { entries: [], next: 0, }
 }
 

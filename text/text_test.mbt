@@ -2,11 +2,7 @@
 /// A tiny monospace font: every glyph is an 8×10 box on a 10×12 cell
 /// (advance 10, line height 12, baseline 10), all on one 128×128 page.
 fn mono() -> @text.Font {
-  let f = @text.Font::new(
-    line_height=12,
-    base=10,
-    page_size=@math.Size(128, 128),
-  )
+  let f = @text.Font(line_height=12, base=10, page_size=@math.Size(128, 128))
   for ch in "ABCDEFGHIJKLMNOPQRSTUVWXYZ?.!" {
     f.add_glyph(ch, {
       rect: @math.Rect(0, 0, 8, 10),
@@ -162,8 +158,8 @@ test "layout: word wrap, kerning, missing glyphs, scale" {
 
 ///|
 test "label golden frame" {
-  let s = @scene.Scene::new()
-  let label = @text.Label::new(
+  let s = @scene.Scene()
+  let label = @text.Label(
     mono(),
     [@arena.Handle::from_raw(0)],
     "HI\nMOONBIT",

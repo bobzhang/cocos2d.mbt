@@ -136,7 +136,7 @@ pub struct Button {
 
 ///|
 /// Spawn a button in `scene` and attach its pointer listener to `input`.
-pub fn Button::new(
+pub fn Button::Button(
   scene : @scene.Scene,
   input : @input.Input,
   visual~ : @scene.Visual,

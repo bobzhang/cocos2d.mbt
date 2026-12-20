@@ -60,10 +60,10 @@ fn new_node(order : Int64, visual : Visual) -> Node {
 
 ///|
 /// A new scene with an empty root node at the origin.
-pub fn Scene::new() -> Scene {
-  let nodes = @arena.Arena::new()
+pub fn Scene::Scene() -> Scene {
+  let nodes = @arena.Arena()
   let root = nodes.insert(new_node(0, Empty))
-  { nodes, root, next_order: 1, behaviors: BehaviorStore::new(), }
+  { nodes, root, next_order: 1, behaviors: BehaviorStore(), }
 }
 
 ///|

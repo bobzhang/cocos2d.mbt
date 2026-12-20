@@ -150,7 +150,7 @@ pub struct World {
 }
 
 ///|
-pub fn World::new() -> World {
+pub fn World::World() -> World {
   { slots: [], free: [] }
 }
 

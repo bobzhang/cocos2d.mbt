@@ -34,7 +34,7 @@ test "actions are data" {
 
 ///|
 test "arena + generational ids + behaviors" {
-  let w = @idioms.World::new()
+  let w = @idioms.World()
   let root = w.spawn()
   let child = w.spawn(parent=root)
   w..set_pos(child, { x: 1, y: 2 }) |> ignore

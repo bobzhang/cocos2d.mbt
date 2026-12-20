@@ -117,7 +117,7 @@ pub fn parse_bmfont(src : String) -> Font raise FontError {
           )
         }
         font = Some(
-          Font::new(line_height~, base=num("base"), page_size={
+          Font(line_height~, base=num("base"), page_size={
             width: w,
             height: h,
           }),

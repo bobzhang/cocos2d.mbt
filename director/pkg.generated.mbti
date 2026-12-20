@@ -22,6 +22,7 @@ pub struct Director[E] {
   mut input : @input.Input
   // private fields
 }
+pub fn[E] Director::Director(@render.Camera2D, scene? : @scene.Scene) -> Self[E]
 pub fn[E] Director::add_fixed_system(Self[E], (Double) -> Unit, global? : Bool) -> FixedSystemId
 pub fn[E] Director::camera(Self[E]) -> @render.Camera2D
 pub fn[E] Director::cancel(Self[E], ScriptId) -> Unit
@@ -34,7 +35,6 @@ pub fn[E] Director::frame(Self[E]) -> Int32
 pub fn[E] Director::in_transition(Self[E]) -> Bool
 pub fn[E] Director::is_running(Self[E], ScriptId) -> Bool
 pub fn[E] Director::max_fixed_steps(Self[E]) -> Int32
-pub fn[E] Director::new(@render.Camera2D, scene? : @scene.Scene) -> Self[E]
 pub async fn[E] Director::next_frame(Self[E]) -> Unit
 pub fn[E] Director::paused(Self[E]) -> Bool
 pub async fn[E] Director::play(Self[E], @arena.Handle[@scene.Node], @action.Action[E]) -> Unit

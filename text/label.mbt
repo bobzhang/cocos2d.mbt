@@ -21,7 +21,7 @@ struct Label {
 ///|
 /// `pages` are the font's page textures, by page id. `scale` maps font
 /// pixels to world units (e.g. `0.5` for a font rendered at 2×).
-pub fn Label::new(
+pub fn Label::Label(
   font : Font,
   pages : Array[@arena.Handle[@render.Texture]],
   text : String,
@@ -137,7 +137,7 @@ pub struct FontFace {
 }
 
 ///|
-pub fn FontFace::new(
+pub fn FontFace::FontFace(
   font : Font,
   pages : Array[@arena.Handle[@render.Texture]],
   scale~ : Double = 1.0,
@@ -153,7 +153,7 @@ pub fn FontFace::label(
   max_width? : Double,
   line_spacing~ : Double = 1.0,
 ) -> Label {
-  Label::new(
+  Label(
     self.font,
     self.pages,
     text,

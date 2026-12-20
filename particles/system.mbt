@@ -42,7 +42,7 @@ let next_seed : Ref[Int32] = Ref(0x5eed)
 ///|
 /// `image` is drawn for every particle (often an additive soft glow).
 /// A `seed` makes the effect repeat exactly (for tests and replays).
-pub fn ParticleSystem::new(
+pub fn ParticleSystem::ParticleSystem(
   emitter : Emitter,
   image : @scene.Image,
   seed? : Int32,

@@ -14,6 +14,7 @@ import {
 
 // Types and methods
 type Input
+pub fn Input::Input() -> Self
 pub fn Input::axis(Self, Key, Key) -> Double
 pub fn Input::cancel_claims(Self, @scene.Scene, only_unpaused? : Bool) -> Unit
 pub fn Input::dispatch(Self, @scene.Scene, InputEvent, paused? : Bool) -> Unit
@@ -21,7 +22,6 @@ pub fn Input::end_frame(Self) -> Unit
 pub fn Input::focus_lost(Self, @scene.Scene) -> Unit
 pub fn Input::is_down(Self, Key) -> Bool
 pub fn Input::length(Self) -> Int32
-pub fn Input::new() -> Self
 pub fn Input::on(Self, Priority, (InputEvent) -> Outcome, while_paused? : Bool) -> ListenerId
 pub fn Input::on_node(Self, @arena.Handle[@scene.Node], (InputEvent) -> Outcome, while_paused? : Bool) -> ListenerId
 pub fn Input::pointer(Self, Int32) -> @math.Vec2?

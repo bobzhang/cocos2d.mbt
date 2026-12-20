@@ -1,8 +1,8 @@
 ///|
 test "several actions on one node, events tagged with the node" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let n = s.spawn(name="n")
-  let acts : @scene.Actions[String] = @scene.Actions::new()
+  let acts : @scene.Actions[String] = @scene.Actions()
   let _ = acts.run(s, n, @action.MoveBy(v(100, 0), dur=1.0) + Emit("moved"))
   let fade = acts.run(s, n, @action.FadeTo(0.0, dur=2.0) + Emit("faded"))
   let _ = acts.step(s, 1.0)
@@ -23,9 +23,9 @@ test "several actions on one node, events tagged with the node" {
 
 ///|
 test "remove_self mid-sequence: later steps are harmless, the event still fires" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let n = s.spawn(name="n")
-  let acts : @scene.Actions[String] = @scene.Actions::new()
+  let acts : @scene.Actions[String] = @scene.Actions()
   let _ = acts.run(
     s,
     n,
@@ -42,10 +42,10 @@ test "remove_self mid-sequence: later steps are harmless, the event still fires"
 
 ///|
 test "destroying a parent drops its children's actions in the same step" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let parent = s.spawn(name="parent")
   let child = s.spawn(parent~, name="child")
-  let acts : @scene.Actions[String] = @scene.Actions::new()
+  let acts : @scene.Actions[String] = @scene.Actions()
   let _ = acts.run(s, parent, @action.Emit("parent dies") + RemoveSelf)
   let _ = acts.run(s, child, @action.Emit("child should not speak"))
   let events = acts.step(s, 0.0)
@@ -59,9 +59,9 @@ test "destroying a parent drops its children's actions in the same step" {
 
 ///|
 test "actions drive the rendered frame" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let box = s.spawn(visual=Solid, size=@math.Size(20, 20))
-  let acts : @scene.Actions[Unit] = @scene.Actions::new()
+  let acts : @scene.Actions[Unit] = @scene.Actions()
   let _ = acts.run(
     s,
     box,
@@ -90,13 +90,13 @@ test "actions drive the rendered frame" {
 
 ///|
 test "sprite-frame animation swaps images through Animate and reversed" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let f0 = @scene.Image(@arena.Handle::from_raw(0), @math.Size(20, 20))
   let f1 = @scene.Image(@arena.Handle::from_raw(1), @math.Size(20, 20))
   let f2 = @scene.Image(@arena.Handle::from_raw(2), @math.Size(20, 20))
   let hero = s.spawn(visual=Sprite(f0), pos=v(10, 10))
   s.node(hero).set_frames([f0, f1, f2])
-  let acts : @scene.Actions[Unit] = @scene.Actions::new()
+  let acts : @scene.Actions[Unit] = @scene.Actions()
   let anim : @action.Action[Unit] = @action.animate(3, dur=0.3)
   let _ = acts.run(s, hero, anim + anim.reversed())
   let cam = @render.Camera2D(@math.Size(20, 20))

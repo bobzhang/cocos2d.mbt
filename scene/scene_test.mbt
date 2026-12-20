@@ -15,7 +15,7 @@ fn names(s : @scene.Scene, ids : Array[@scene.NodeId]) -> Array[String] {
 
 ///|
 test "spawn defaults follow cocos2d-x: sprites are centered and sized" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let hero = s.spawn(visual=sprite(0, 32, 48), pos=v(100, 100))
   let box = s.spawn(visual=Solid, size=@math.Size(10, 10))
   debug_inspect(
@@ -40,7 +40,7 @@ test "spawn defaults follow cocos2d-x: sprites are centered and sized" {
 
 ///|
 test "children are ordered by z, then arrival; set_z moves to the back of its z" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let a = s.spawn(name="a")
   let b = s.spawn(name="b", z=1)
   let _ = s.spawn(name="c")
@@ -63,7 +63,7 @@ test "children are ordered by z, then arrival; set_z moves to the back of its z"
 
 ///|
 test "names, paths, reparenting" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let hud = s.spawn(name="hud")
   let score = s.spawn(parent=hud, name="score")
   debug_inspect(
@@ -101,7 +101,7 @@ test "names, paths, reparenting" {
 
 ///|
 test "destroy removes the subtree; stale ids are safe" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let a = s.spawn(name="a")
   let b = s.spawn(parent=a, name="b")
   let c = s.spawn(parent=b, name="c")
@@ -138,7 +138,7 @@ test "destroy removes the subtree; stale ids are safe" {
 
 ///|
 test "world transforms compose down the tree" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let parent = s.spawn(pos=v(100, 0))
   s.node(parent)..set_rotation(@libm.PI / 2.0)..set_scale(v(2, 2)) |> ignore
   let child = s.spawn(parent~, pos=v(10, 0))
@@ -151,7 +151,7 @@ test "world transforms compose down the tree" {
 ///|
 /// A small level used by the golden-frame tests.
 fn level() -> (@scene.Scene, @scene.NodeId, @scene.NodeId) {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let _ = s.spawn(visual=Solid, size=@math.Size(320, 40), name="ground")
   let hero = s.spawn(visual=sprite(0, 40, 60), pos=v(80, 70), name="hero")
   // The shield is the hero's child but drawn behind it (z < 0).
@@ -247,7 +247,7 @@ test "golden frame: hiding, fading out and moving the camera" {
 
 ///|
 test "opacity cascades, tint does not" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let parent = s.spawn(
     visual=Solid,
     size=@math.Size(1, 1),
@@ -270,7 +270,7 @@ test "opacity cascades, tint does not" {
 
 ///|
 test "sprite frames map to texture coordinates, with flips" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let atlas = @scene.Image(
     @arena.Handle::from_raw(0),
     @math.Size(256, 128),
@@ -305,7 +305,7 @@ test "sprite frames map to texture coordinates, with flips" {
 
 ///|
 test "same-texture sprites batch across nodes" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   for i in 0..<50 {
     let _ = s.spawn(visual=sprite(7, 8, 8), pos=v(i.to_double() * 4.0, 0))
   }
@@ -324,7 +324,7 @@ test "same-texture sprites batch across nodes" {
 
 ///|
 test "fully clipped subtrees produce no draws" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let outer = s.spawn(size=@math.Size(10, 10))
   s.node(outer).set_clip(true)
   let inner = s.spawn(parent=outer, pos=v(50, 50), size=@math.Size(10, 10))
@@ -354,7 +354,7 @@ impl @scene.Draw for Cross with fn draw(self, ctx) {
 
 ///|
 test "custom visuals" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let _ = s.spawn(
     visual=Custom(Cross::{ thickness: 20, }),
     size=@math.Size(100, 100),
@@ -385,7 +385,7 @@ impl @scene.Draw for CaptureVisible with fn draw(self, ctx) {
 
 ///|
 test "DrawContext::visible exposes camera and clip bounds" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let cap : CaptureVisible = { world: Ref(None), local_: Ref(None), }
   let parent = s.spawn(pos=v(10, 20), size=@math.Size(50, 40))
   let _ = s.spawn(parent~, visual=Custom(cap), pos=v(5, 5))

@@ -76,7 +76,7 @@ fn leap(
 ///|
 fn build(gpu : @app.Gpu, d : Game) -> Unit {
   let s = d.scene
-  let ui = Ui::new(gpu)
+  let ui = Ui(gpu)
   let ball = image(gpu, 64, 64, @common.ball_pixels(64))
   let glow = image(gpu, 64, 64, @common.glow_pixels(64), blend=Additive)
   let tile = image(gpu, 32, 32, @common.checker_pixels(32))
@@ -259,7 +259,7 @@ priv struct Ui {
 }
 
 ///|
-fn Ui::new(gpu : @app.Gpu) -> Ui {
+fn Ui::Ui(gpu : @app.Gpu) -> Ui {
   let family = "ui-rounded, \"SF Pro Rounded\", \"Nunito\", system-ui, sans-serif"
   let chars = @app.ascii + "\u{2665}\u{2605}"
   {
@@ -276,7 +276,7 @@ fn main {
       return
     }
   }
-  let d : Game = @director.Director::new(@render.Camera2D(design))
+  let d : Game = @director.Director(@render.Camera2D(design))
   build(gpu, d)
   @app.run_game(gpu, d, design~)
 }

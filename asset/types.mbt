@@ -157,7 +157,7 @@ pub fn FontAsset::face(
   self : FontAsset,
   scale~ : Double = 1.0,
 ) -> @text.FontFace {
-  @text.FontFace::new(self.font, self.pages.map(p => p.handle), scale~)
+  @text.FontFace(self.font, self.pages.map(p => p.handle), scale~)
 }
 
 ///|

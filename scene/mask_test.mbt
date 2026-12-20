@@ -1,6 +1,6 @@
 ///|
 test "scene stencil mask clips children, excludes stencil from draw_order and hit tests" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let clipper = s.spawn(pos=v(80, 80), name="clipper")
   let stencil = s.spawn(
     visual=Solid,
@@ -56,7 +56,7 @@ test "scene stencil mask clips children, excludes stencil from draw_order and hi
 
 ///|
 test "scene nested and inverted stencil masks" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let outer = s.spawn(name="outer")
   let hole = s.spawn(
     parent=outer,
@@ -104,7 +104,7 @@ test "scene nested and inverted stencil masks" {
 
 ///|
 test "nodes_at respects normal, inverted, nested stencil masks and clip+mask" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   // Normal mask: 80×80 square centered at (80, 80) rotated 45° (diamond).
   let clipper = s.spawn(
     pos=v(80, 80),
@@ -153,7 +153,7 @@ test "nodes_at respects normal, inverted, nested stencil masks and clip+mask" {
 
 ///|
 test "reparenting stencil clears old mask; set_mask(None) hides old stencil" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let clipper = s.spawn(name="clipper")
   let stencil = s.spawn(
     parent=clipper,
@@ -238,7 +238,7 @@ test "reparenting stencil clears old mask; set_mask(None) hides old stencil" {
 
 ///|
 test "nodes_at tests exact geometry of Custom stencil with non-zero size" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let clipper = s.spawn(name="clipper")
   // Cross visual (from scene_test.mbt): 100×100 with thickness 20 (corners are empty).
   let cross = s.spawn(
@@ -266,7 +266,7 @@ test "nodes_at tests exact geometry of Custom stencil with non-zero size" {
 
 ///|
 test "nested stencil-only child inside a stencil subtree does not leak into outer mask" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let outer = s.spawn(name="outer")
   // Outer stencil occupies left half [0..80] × [0..80].
   let outer_stencil = s.spawn(
@@ -312,7 +312,7 @@ test "nested stencil-only child inside a stencil subtree does not leak into oute
 
 ///|
 test "nodes_at mirrors render.max_mask_depth cap" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let mut parent = s.root()
   for _ in 0..<@render.max_mask_depth {
     let m = s.spawn(parent~)
@@ -346,7 +346,7 @@ test "nodes_at mirrors render.max_mask_depth cap" {
 
 ///|
 test "zero-alpha stencil geometry masks when alpha_threshold == 0, skipped when > 0" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let clipper = s.spawn(name="clipper")
   let stencil = s.spawn(
     parent=clipper,
@@ -383,7 +383,7 @@ test "zero-alpha stencil geometry masks when alpha_threshold == 0, skipped when 
 
 ///|
 test "reparenting a stencil to its existing parent preserves the mask" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let clipper = s.spawn(name="clipper")
   let stencil = s.spawn(
     parent=clipper,

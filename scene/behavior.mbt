@@ -42,7 +42,7 @@ priv struct BehaviorStore {
 }
 
 ///|
-fn BehaviorStore::new() -> BehaviorStore {
+fn BehaviorStore::BehaviorStore() -> BehaviorStore {
   { entries: [], next: 0, }
 }
 

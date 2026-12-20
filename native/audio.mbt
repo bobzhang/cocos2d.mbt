@@ -85,8 +85,8 @@ pub fn NativeAudio::new() -> NativeAudio {
       cc_audio_set_master_volume(1.0)
       cc_audio_set_paused(0)
       let inst : NativeAudio = {
-        sounds: @arena.Arena::new(),
-        voices: @arena.Arena::new(),
+        sounds: @arena.Arena(),
+        voices: @arena.Arena(),
         active_voices: [],
         master: 1.0,
         paused: false,

@@ -72,12 +72,12 @@ pub struct Director[E] {
 }
 
 ///|
-fn[E] SceneSlot::new(id : Int32, scene : @scene.Scene) -> SceneSlot[E] {
+fn[E] SceneSlot::SceneSlot(id : Int32, scene : @scene.Scene) -> SceneSlot[E] {
   {
     id,
     scene,
-    actions: @scene.Actions::new(),
-    input: @input.Input::new(),
+    actions: @scene.Actions(),
+    input: @input.Input(),
     fixed_systems: [],
     time: 0.0,
     frame: 0,
@@ -85,12 +85,12 @@ fn[E] SceneSlot::new(id : Int32, scene : @scene.Scene) -> SceneSlot[E] {
 }
 
 ///|
-pub fn[E] Director::new(
+pub fn[E] Director::Director(
   camera : @render.Camera2D,
   scene? : @scene.Scene,
 ) -> Director[E] {
-  let initial_scene = scene.unwrap_or(@scene.Scene::new())
-  let slot : SceneSlot[E] = SceneSlot::new(0, initial_scene)
+  let initial_scene = scene.unwrap_or(@scene.Scene())
+  let slot : SceneSlot[E] = SceneSlot(0, initial_scene)
   {
     scene: slot.scene,
     actions: slot.actions,
@@ -113,7 +113,7 @@ pub fn[E] Director::new(
     fixed_accum: 0.0,
     global_fixed: [],
     next_fixed_id: 0,
-    scripts: Scripts::new(),
+    scripts: Scripts(),
     queue: [],
     focus_lost: false,
     in_tick: false,
@@ -430,7 +430,7 @@ fn[E] Director::apply_scene_ops(self : Director[E]) -> Unit {
         self.scripts.cancel_scene(outgoing.id)
         let id = self.next_scene_id
         self.next_scene_id += 1
-        self.stack.push(SceneSlot::new(id, next_scene))
+        self.stack.push(SceneSlot(id, next_scene))
         self.sync_active()
         self.fixed_accum = 0.0
         // Unwind cancelled scripts of the outgoing scene immediately.
@@ -467,7 +467,7 @@ fn[E] Director::apply_scene_ops(self : Director[E]) -> Unit {
         covered.input.focus_lost(covered.scene)
         let id = self.next_scene_id
         self.next_scene_id += 1
-        self.stack.push(SceneSlot::new(id, next_scene))
+        self.stack.push(SceneSlot(id, next_scene))
         self.sync_active()
         self.fixed_accum = 0.0
         if on_enter is Some(f) {

@@ -23,12 +23,12 @@ pub struct WebGpu {
 
 ///|
 /// Attach to the `<canvas id=canvas_id>` element.
-pub fn WebGpu::new(canvas_id : String) -> WebGpu raise WebError {
+pub fn WebGpu::WebGpu(canvas_id : String) -> WebGpu raise WebError {
   let gl = gl_create(canvas_id)
   if gl_is_null(gl) {
     raise NoWebGL2(canvas_id~)
   }
-  { gl, textures: @arena.Arena::new(), }
+  { gl, textures: @arena.Arena(), }
 }
 
 ///|
