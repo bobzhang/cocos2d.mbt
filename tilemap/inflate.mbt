@@ -26,7 +26,7 @@ fn decode_base64(src : String) -> Bytes raise MapError {
   let mut count = 0
   let mut pad = 0
   for i in 0..<src.length() {
-    let c = src.code_unit_at(i)
+    let c = src[i]
     if c == ' ' || c == '\n' || c == '\r' || c == '\t' {
       continue
     }
