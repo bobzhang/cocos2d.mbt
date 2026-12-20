@@ -60,7 +60,7 @@ fn props_of(o : Map[String, Json]) -> Map[String, Json] {
 fn split_query_frag(path : String) -> (String, String) {
   let mut cut = -1
   for i in 0..<path.length() {
-    let c = path.code_unit_at(i)
+    let c = path[i]
     if c == '?' || c == '#' {
       cut = i
       break
@@ -84,7 +84,7 @@ fn split_url_prefix(path : String) -> (String, String)? {
   }
   let mut slash = -1
   for i in scheme_len..<path.length() {
-    if path.code_unit_at(i) == '/' {
+    if path[i] == '/' {
       slash = i
       break
     }
