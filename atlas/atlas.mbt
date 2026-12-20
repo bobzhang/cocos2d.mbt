@@ -25,7 +25,7 @@ pub struct Atlas {
 }
 
 ///|
-pub fn Atlas::new(image~ : String = "", size~ : @math.Size) -> Atlas {
+pub fn Atlas::Atlas(image~ : String = "", size~ : @math.Size) -> Atlas {
   { image, size, frames: Map([]), }
 }
 

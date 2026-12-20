@@ -35,6 +35,7 @@ pub impl Show for AssetError
 
 // Types and methods
 type Assets
+pub fn Assets::Assets(&AssetLoader) -> Self
 pub fn Assets::active_scopes(Self) -> Array[String]
 pub fn Assets::atlas(Self, String) -> AtlasAsset?
 pub fn Assets::errors(Self, Scope) -> Array[AssetError]
@@ -46,7 +47,6 @@ pub fn Assets::load_font(Self, String, scope~ : Scope) -> Load[FontAsset]
 pub fn Assets::load_text(Self, String, scope~ : Scope) -> Load[String]
 pub fn Assets::load_texture(Self, String, scope~ : Scope) -> Load[TextureAsset]
 pub fn Assets::load_tilemap(Self, String, scope~ : Scope) -> Load[TileMapAsset]
-pub fn Assets::new(&AssetLoader) -> Self
 pub fn Assets::progress(Self, Scope) -> Double
 pub fn Assets::ready(Self, Scope) -> Bool
 pub fn Assets::register_texture(Self, String, @arena.Handle[@render.Texture], @math.Size, scope~ : Scope, owned? : Bool) -> TextureAsset

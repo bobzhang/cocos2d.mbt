@@ -1,6 +1,6 @@
 ///|
 test "WebAudio drops plays before unlock and tracks sounds/volume/pause" {
-  let a = WebAudio::new()
+  let a = WebAudio()
   let pcm = @audio.synth(
     [(0.0, @audio.Tone(Sine, freq=440.0, duration=0.05, gain=0.5))],
     rate=22050,

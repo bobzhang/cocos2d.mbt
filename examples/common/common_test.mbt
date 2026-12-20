@@ -1,6 +1,6 @@
 ///|
 test "pixel font renders through the engine" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let (id, label) = @common.spawn_text(
     s,
     "Hi 42!",
@@ -37,7 +37,7 @@ test "pixel font renders through the engine" {
 
 ///|
 test "every glyph" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let text = "0123456789 ABCDEFGHIJKLM NOPQRSTUVWXYZ :.!-+/?*"
   let rows = []
   for line in text.split(" ") {

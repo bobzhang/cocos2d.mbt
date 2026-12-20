@@ -59,7 +59,7 @@ pub struct PixelText {
 }
 
 ///|
-pub fn PixelText::new(text : String, pixel~ : Double = 4.0) -> PixelText {
+pub fn PixelText::PixelText(text : String, pixel~ : Double = 4.0) -> PixelText {
   { text: text.to_upper(), pixel, }
 }
 
@@ -113,7 +113,7 @@ pub fn spawn_text(
   parent? : @scene.NodeId,
   z~ : Int32 = 0,
 ) -> (@scene.NodeId, PixelText) {
-  let label = PixelText::new(text, pixel~)
+  let label = PixelText(text, pixel~)
   let id = scene.spawn(
     parent?,
     visual=Custom(label),

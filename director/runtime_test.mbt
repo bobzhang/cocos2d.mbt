@@ -83,7 +83,7 @@ fn run_deterministic_sim(
   frame_dts : Array[Double],
   input_log : Array[(Int32, @input.InputEvent)],
 ) -> Array[@render.RenderPlan] {
-  let d : @director.Director[Unit] = @director.Director::new(
+  let d : @director.Director[Unit] = @director.Director(
     @render.Camera2D(@math.Size(160, 120)),
   )
   d.set_fixed_step(1.0 / 60.0)
@@ -210,7 +210,7 @@ test "replace_scene is deferred to end of tick, cancels owned scripts, runs on_e
       log.push("unowned:\{i}")
     }
   })
-  let s2 = @scene.Scene::new()
+  let s2 = @scene.Scene()
   let n2 = s2.spawn(name="n2")
   let _ = s2.add_behavior(n2, TraceBehavior::{ name: "s2", log, })
   // Request replace before tick: old scene still ticks once, then switches at end.
@@ -267,7 +267,7 @@ test "push_scene suspends covered scene scripts/actions/input/fixed systems; pop
   assert_true(d.input.is_down(Right))
 
   // Push pause overlay scene.
-  let overlay = @scene.Scene::new()
+  let overlay = @scene.Scene()
   let panel = overlay.spawn(name="panel")
   let _ = overlay.add_behavior(panel, TraceBehavior::{ name: "overlay", log, })
   let overlay_script : Ref[@director.ScriptId?] = Ref(None)
@@ -347,7 +347,7 @@ test "transitions: Fade, CrossFade, and Slide golden snapshots" {
   // Build two distinct scenes on a 100x50 camera:
   // Scene A has a left box (x: 0..40), Scene B has a right box (x: 60..100).
   let make_scene_a = () => {
-    let s = @scene.Scene::new()
+    let s = @scene.Scene()
     let _ = s.spawn(
       visual=Solid,
       pos=v(0, 0),
@@ -357,7 +357,7 @@ test "transitions: Fade, CrossFade, and Slide golden snapshots" {
     s
   }
   let make_scene_b = () => {
-    let s = @scene.Scene::new()
+    let s = @scene.Scene()
     let _ = s.spawn(
       visual=Solid,
       pos=v(60, 0),
@@ -370,21 +370,21 @@ test "transitions: Fade, CrossFade, and Slide golden snapshots" {
   // 1. Slide(Left, 0.4) at midpoint t = 0.5:
   // Outgoing (box at 0..40) shifts by -50 -> offscreen left (-50..-10).
   // Use a full-width scene A vs right-half scene B so both are visible at t=0.5!
-  let s_full = @scene.Scene::new()
+  let s_full = @scene.Scene()
   let _ = s_full.spawn(
     visual=Solid,
     pos=v(0, 0),
     size=@math.Size(100, 50),
     color=@math.Color(1, 0, 0),
   )
-  let s_tex = @scene.Scene::new()
+  let s_tex = @scene.Scene()
   let tex = @arena.Handle::from_raw(0)
   let _ = s_tex.spawn(
     visual=Sprite(@scene.Image(tex, @math.Size(100, 50))),
     pos=v(50, 25),
     size=@math.Size(100, 50),
   )
-  let d : @director.Director[Unit] = @director.Director::new(
+  let d : @director.Director[Unit] = @director.Director(
     @render.Camera2D(@math.Size(100, 50)),
     scene=s_full,
   )
@@ -430,7 +430,7 @@ test "transitions: Fade, CrossFade, and Slide golden snapshots" {
   let sa = make_scene_a()
   let na = sa.spawn(name="a")
   let _ = sa.add_behavior(na, TraceBehavior::{ name: "fade_out", log, })
-  let d2 : @director.Director[Unit] = @director.Director::new(
+  let d2 : @director.Director[Unit] = @director.Director(
     @render.Camera2D(@math.Size(100, 50)),
     scene=sa,
   )
@@ -467,7 +467,7 @@ test "transitions: Fade, CrossFade, and Slide golden snapshots" {
   assert_true(log.contains("fade_out:exit"))
 
   // 3. CrossFade(0.4): at t=0.5 both scenes drawn with ~50% premultiplied color.
-  let d3 : @director.Director[Unit] = @director.Director::new(
+  let d3 : @director.Director[Unit] = @director.Director(
     @render.Camera2D(@math.Size(100, 50)),
     scene=make_scene_a(),
   )
@@ -526,14 +526,14 @@ test "sub-frame key tap works end-to-end in Director::tick" {
 ///|
 test "interrupting a transition still runs on_exit on outgoing scene" {
   let log = []
-  let s1 = @scene.Scene::new()
+  let s1 = @scene.Scene()
   let n1 = s1.spawn(name="n1")
   let _ = s1.add_behavior(n1, TraceBehavior::{ name: "s1", log, })
-  let s2 = @scene.Scene::new()
+  let s2 = @scene.Scene()
   let n2 = s2.spawn(name="n2")
   let _ = s2.add_behavior(n2, TraceBehavior::{ name: "s2", log, })
-  let s3 = @scene.Scene::new()
-  let d : @director.Director[Unit] = @director.Director::new(
+  let s3 = @scene.Scene()
+  let d : @director.Director[Unit] = @director.Director(
     @render.Camera2D(@math.Size(100, 100)),
     scene=s1,
   )
@@ -561,21 +561,21 @@ test "interrupting a transition still runs on_exit on outgoing scene" {
 
 ///|
 test "Slide Up and global fixed systems across scene changes" {
-  let s1 = @scene.Scene::new()
+  let s1 = @scene.Scene()
   let _ = s1.spawn(
     visual=Solid,
     pos=v(0, 0),
     size=@math.Size(100, 100),
     color=@math.Color(1, 0, 0),
   )
-  let s2 = @scene.Scene::new()
+  let s2 = @scene.Scene()
   let tex = @arena.Handle::from_raw(0)
   let _ = s2.spawn(
     visual=Sprite(@scene.Image(tex, @math.Size(100, 100))),
     pos=v(50, 50),
     size=@math.Size(100, 100),
   )
-  let d : @director.Director[Unit] = @director.Director::new(
+  let d : @director.Director[Unit] = @director.Director(
     @render.Camera2D(@math.Size(100, 100)),
     scene=s1,
   )
@@ -607,9 +607,9 @@ test "Slide Up and global fixed systems across scene changes" {
 
 ///|
 test "pausing or time_scale=0 during a transition still finishes and delivers while_paused input (B1)" {
-  let s1 = @scene.Scene::new()
-  let s2 = @scene.Scene::new()
-  let d : @director.Director[Unit] = @director.Director::new(
+  let s1 = @scene.Scene()
+  let s2 = @scene.Scene()
+  let d : @director.Director[Unit] = @director.Director(
     @render.Camera2D(@math.Size(100, 100)),
     scene=s1,
   )
@@ -642,7 +642,7 @@ test "pausing or time_scale=0 during a transition still finishes and delivers wh
   // Same for time_scale == 0 during a transition.
   d.set_paused(false)
   d.set_time_scale(0.0)
-  d.replace_scene(@scene.Scene::new(), transition=Fade(@math.black, 0.2))
+  d.replace_scene(@scene.Scene(), transition=Fade(@math.black, 0.2))
   ignore(d.tick(0.05))
   assert_true(d.in_transition())
   ignore(d.tick(0.1))
@@ -662,14 +662,14 @@ test "unowned script play() wakes cleanly when its scene is replaced or popped (
   ignore(d.tick(0.1))
   assert_false(done.val)
   assert_true(d.is_running(sid))
-  d.replace_scene(@scene.Scene::new())
+  d.replace_scene(@scene.Scene())
   ignore(d.tick(0.1)) // commits replace
   ignore(d.tick(0.1)) // unowned script wakes because old slot is gone
   assert_true(done.val)
   assert_false(d.is_running(sid))
 
   // Also verify across push + pop!
-  let s_sub = @scene.Scene::new()
+  let s_sub = @scene.Scene()
   let n2 = s_sub.spawn(name="mover2")
   let done2 = Ref(false)
   let sid2 : Ref[@director.ScriptId?] = Ref(None)
@@ -711,8 +711,8 @@ test "edge cases: NaN/negative fixed step, multiple queued ops, push->pop interr
   )
 
   // Multiple ops queued in one tick: replace + push -> depth 2, both applied FIFO.
-  let s1 = @scene.Scene::new()
-  let s2 = @scene.Scene::new()
+  let s1 = @scene.Scene()
+  let s2 = @scene.Scene()
   let n2 = s2.spawn(name="top")
   d.replace_scene(s1)
   d.push_scene(s2)
@@ -722,7 +722,7 @@ test "edge cases: NaN/negative fixed step, multiple queued ops, push->pop interr
 
   // Interrupt a push transition with pop_scene: covered scene stays intact, popped scene exits.
   let log = []
-  let s3 = @scene.Scene::new()
+  let s3 = @scene.Scene()
   let n3 = s3.spawn(name="s3")
   let _ = s3.add_behavior(n3, TraceBehavior::{ name: "s3", log, })
   d.push_scene(s3, transition=Slide(Up, 0.5))
@@ -754,7 +754,7 @@ test "Director::draw_commands passes camera visible_rect for culling (and None d
     center=@math.Vec2(300, 150),
     zoom=2.0,
   )
-  let d : @director.Director[Unit] = @director.Director::new(cam)
+  let d : @director.Director[Unit] = @director.Director(cam)
   let seen1 : Ref[@math.Rect?] = Ref(None)
   let _ = d.scene.spawn(visual=Custom(VisibleProbe::{ seen: seen1, }))
   ignore(d.render())
@@ -763,7 +763,7 @@ test "Director::draw_commands passes camera visible_rect for culling (and None d
     content="Some({ origin: { x: 250, y: 125 }, size: { width: 100, height: 50 } })",
   )
 
-  let s2 = @scene.Scene::new()
+  let s2 = @scene.Scene()
   let seen2 : Ref[@math.Rect?] = Ref(None)
   let _ = s2.spawn(visual=Custom(VisibleProbe::{ seen: seen2, }))
   d.replace_scene(s2, transition=Slide(Left, 1.0))
@@ -776,7 +776,7 @@ test "Director::draw_commands passes camera visible_rect for culling (and None d
 
 ///|
 test "set_paused(true) cancels unpaused pointer claims while keeping while_paused claims" {
-  let d : @director.Director[Unit] = @director.Director::new(
+  let d : @director.Director[Unit] = @director.Director(
     @render.Camera2D(@math.Size(200, 100)),
   )
   let log = []
@@ -830,7 +830,7 @@ test "set_paused(true) cancels unpaused pointer claims while keeping while_pause
 ///|
 test "CrossFade preserves stencil alpha and Slide shifts stencil geometry" {
   let cam = @render.Camera2D(@math.Size(160, 80))
-  let d : @director.Director[Unit] = @director.Director::new(cam)
+  let d : @director.Director[Unit] = @director.Director(cam)
   d.set_max_dt(10.0)
   let clipper = d.scene.spawn()
   let stencil = d.scene.spawn(
@@ -848,7 +848,7 @@ test "CrossFade preserves stencil alpha and Slide shifts stencil geometry" {
     pos=@math.Vec2(0, 0),
     size=@math.Size(160, 80),
   )
-  let next = @scene.Scene::new()
+  let next = @scene.Scene()
   d.replace_scene(next, transition=CrossFade(1.0))
   ignore(d.tick(0.01)) // commits deferred CrossFade at t=0.0
   ignore(d.tick(0.5)) // advances CrossFade to t=0.5
@@ -871,7 +871,7 @@ test "CrossFade preserves stencil alpha and Slide shifts stencil geometry" {
 
   // Finish CrossFade, then Slide in a masked scene.
   ignore(d.tick(0.6))
-  let s3 = @scene.Scene::new()
+  let s3 = @scene.Scene()
   let c3 = s3.spawn()
   let st3 = s3.spawn(
     parent=c3,

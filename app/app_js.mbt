@@ -11,7 +11,7 @@ pub fn open(
   height~ : Int32 = 640,
 ) -> Gpu raise {
   ignore((title, width, height))
-  @web.WebGpu::new("game")
+  @web.WebGpu("game")
 }
 
 ///|

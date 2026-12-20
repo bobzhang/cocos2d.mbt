@@ -11,12 +11,12 @@ import {
 
 // Types and methods
 type Arena[T]
+pub fn[T] Arena::Arena() -> Self[T]
 pub fn[T] Arena::contains(Self[T], Handle[T]) -> Bool
 pub fn[T] Arena::get(Self[T], Handle[T]) -> T?
 pub fn[T] Arena::insert(Self[T], T) -> Handle[T]
 pub fn[T] Arena::iter(Self[T]) -> Iter[(Handle[T], T)]
 pub fn[T] Arena::length(Self[T]) -> Int32
-pub fn[T] Arena::new() -> Self[T]
 pub fn[T] Arena::remove(Self[T], Handle[T]) -> T?
 pub fn[T] Arena::replace(Self[T], Handle[T], T) -> Bool
 
@@ -32,11 +32,11 @@ pub impl[T] Show for Handle[T]
 pub impl[T] @debug.Debug for Handle[T]
 
 type Store[K, V]
+pub fn[K, V] Store::Store() -> Self[K, V]
 pub fn[K, V] Store::contains(Self[K, V], Handle[K]) -> Bool
 pub fn[K, V] Store::get(Self[K, V], Handle[K]) -> V?
 pub fn[K, V] Store::iter(Self[K, V]) -> Iter[(Handle[K], V)]
 pub fn[K, V] Store::length(Self[K, V]) -> Int32
-pub fn[K, V] Store::new() -> Self[K, V]
 pub fn[K, V] Store::remove(Self[K, V], Handle[K]) -> V?
 pub fn[K, V] Store::retain_alive(Self[K, V], (Handle[K]) -> Bool) -> Unit
 pub fn[K, V] Store::set(Self[K, V], Handle[K], V) -> Unit

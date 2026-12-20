@@ -10,7 +10,7 @@ pub fn open(
   width~ : Int32 = 960,
   height~ : Int32 = 640,
 ) -> Gpu raise {
-  @native.NativeGpu::new(title~, width~, height~)
+  @native.NativeGpu(title~, width~, height~)
 }
 
 ///|

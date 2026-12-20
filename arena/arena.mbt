@@ -14,7 +14,7 @@ struct Arena[T] {
 }
 
 ///|
-pub fn[T] Arena::new() -> Arena[T] {
+pub fn[T] Arena::Arena() -> Arena[T] {
   { slots: [], free: [], len: 0, }
 }
 

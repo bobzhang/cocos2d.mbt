@@ -14,7 +14,7 @@ pub struct Director {
 }
 
 ///|
-pub fn Director::new() -> Director {
+pub fn Director::Director() -> Director {
   { time: 0, waiting: [], log: [] }
 }
 

@@ -1,6 +1,6 @@
 ///|
 test "async scripts driven by the game loop" {
-  let d = @coro.Director::new()
+  let d = @coro.Director()
   d.script(() => {
     d.log.push("spawn enemy")
     d.wait(1.0)

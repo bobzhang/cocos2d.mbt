@@ -134,7 +134,7 @@ priv struct Ui {
 }
 
 ///|
-fn Ui::new(gpu : @app.Gpu) -> Ui {
+fn Ui::Ui(gpu : @app.Gpu) -> Ui {
   let family = "ui-rounded, \"SF Pro Rounded\", \"Nunito\", system-ui, sans-serif"
   let chars = @app.ascii + "\u{2665}\u{2605}"
   { small: gpu.system_font(family~, size=10, chars~), }
@@ -148,8 +148,8 @@ fn main {
       return
     }
   }
-  let d : Show = @director.Director::new(@render.Camera2D(design))
-  let ui = Ui::new(gpu)
+  let d : Show = @director.Director(@render.Camera2D(design))
+  let ui = Ui(gpu)
   let s = d.scene
   let rng = @random.Rand()
   let art = {

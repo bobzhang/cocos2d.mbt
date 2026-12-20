@@ -14,7 +14,7 @@ priv struct CbTable[T] {
 }
 
 ///|
-fn[T] CbTable::new() -> CbTable[T] {
+fn[T] CbTable::CbTable() -> CbTable[T] {
   { next_id: 1, entries: Map([]), }
 }
 
@@ -87,19 +87,19 @@ priv struct VoiceEndedCallback {
 }
 
 ///|
-let frame_cbs : CbTable[(Double) -> Unit] = CbTable::new()
+let frame_cbs : CbTable[(Double) -> Unit] = CbTable()
 
 ///|
-let text_cbs : CbTable[TextCallbacks] = CbTable::new()
+let text_cbs : CbTable[TextCallbacks] = CbTable()
 
 ///|
-let image_cbs : CbTable[ImageCallbacks] = CbTable::new()
+let image_cbs : CbTable[ImageCallbacks] = CbTable()
 
 ///|
-let input_cbs : CbTable[InputCallbacks] = CbTable::new()
+let input_cbs : CbTable[InputCallbacks] = CbTable()
 
 ///|
-let sound_load_cbs : CbTable[SoundLoadCallbacks] = CbTable::new()
+let sound_load_cbs : CbTable[SoundLoadCallbacks] = CbTable()
 
 ///|
 // Track pending load_sound cb_id per (audio_state_id, slot) so destroy_sound,
@@ -107,7 +107,7 @@ let sound_load_cbs : CbTable[SoundLoadCallbacks] = CbTable::new()
 let pending_sound_loads : Map[Int64, Int32] = Map([])
 
 ///|
-let voice_ended_cbs : CbTable[VoiceEndedCallback] = CbTable::new()
+let voice_ended_cbs : CbTable[VoiceEndedCallback] = CbTable()
 
 ///|
 // Track active voice on_ended cb_id per (audio_state_id, voice_id) so stop,

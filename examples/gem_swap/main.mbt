@@ -206,7 +206,7 @@ fn Board::fill(self : Board) -> Unit {
 ///|
 fn Board::burst(self : Board, at : @math.Vec2, kind : Int32) -> Unit {
   let s = self.d.scene
-  let fx = @particles.ParticleSystem::new(
+  let fx = @particles.ParticleSystem(
     {
       ..@particles.sparkle(),
       rate: 400,
@@ -427,7 +427,7 @@ fn main {
       return
     }
   }
-  let d : Game = @director.Director::new(@render.Camera2D(design))
+  let d : Game = @director.Director(@render.Camera2D(design))
   let s = d.scene
   let (atlas, tex) = make_atlas(gpu)
   let family = "ui-rounded, \"SF Pro Rounded\", system-ui, sans-serif"

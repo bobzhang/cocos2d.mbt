@@ -1,6 +1,6 @@
 ///|
 test "nine-slice batches into one draw call with exact corner sizes and uvs" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let img = @scene.Image(@arena.Handle::from_raw(0), @math.Size(32, 32))
   let panel = s.spawn(
     visual=NineSlice(img, @scene.Insets::uniform(8)),
@@ -82,7 +82,7 @@ test "nine-slice batches into one draw call with exact corner sizes and uvs" {
 
 ///|
 test "nine-slice edge cases: shrunk below insets, 3-slice, zero insets, default size" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let img = @scene.Image(@arena.Handle::from_raw(1), @math.Size(32, 32))
   // Shrunk smaller than left+right (16) and top+bottom (16): 4 corners only.
   let small = s.spawn(
@@ -194,7 +194,7 @@ test "nine-slice preserves trimmed atlas margins (source_size + offset + flips)"
 
 ///|
 test "nine-slice leaves no center gap when opposite insets >= source dimension" {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let img = @scene.Image(@arena.Handle::from_raw(0), @math.Size(32, 32))
   // Insets sum to 48 > 32 in both axes, stretched onto a 100×60 panel.
   let _ = s.spawn(

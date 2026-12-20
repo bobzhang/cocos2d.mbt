@@ -84,7 +84,7 @@ priv struct BitReader {
 }
 
 ///|
-fn BitReader::new(data : Bytes, start~ : Int32 = 0) -> BitReader {
+fn BitReader::BitReader(data : Bytes, start~ : Int32 = 0) -> BitReader {
   { data, pos: start, bit_buf: 0U, bit_count: 0, }
 }
 
@@ -482,7 +482,7 @@ fn inflate_zlib(
   if (flg & 0x20) != 0 {
     raise BadMap("zlib preset dictionaries aren't supported")
   }
-  let reader = BitReader::new(data, start=2)
+  let reader = BitReader(data, start=2)
   let out : Array[Byte] = []
   inflate_reader(reader, out, max_output)
   reader.align_byte()
@@ -553,7 +553,7 @@ fn inflate_gzip(
     }
     pos += 2
   }
-  let reader = BitReader::new(data, start=pos)
+  let reader = BitReader(data, start=pos)
   let out : Array[Byte] = []
   inflate_reader(reader, out, max_output)
   reader.align_byte()

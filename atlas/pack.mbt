@@ -89,9 +89,7 @@ pub fn compose(
       }
     }
   }
-  let atlas = Atlas::new(
-    size=@math.Size(p.width.to_double(), p.height.to_double()),
-  )
+  let atlas = Atlas(size=@math.Size(p.width.to_double(), p.height.to_double()))
   for i, im in images {
     let (x, y) = p.positions[i]
     let rect = @math.Rect(

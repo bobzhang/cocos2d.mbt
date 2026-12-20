@@ -44,8 +44,8 @@ pub fn WebGpu::system_font(
     js_log(
       "cocos2d.mbt: font atlas for \"\{family}\" is too large; text won't show",
     )
-    return @text.FontFace::new(
-      @text.Font::new(line_height=size, base=size, page_size=@math.Size(1, 1)),
+    return @text.FontFace(
+      @text.Font(line_height=size, base=size, page_size=@math.Size(1, 1)),
       [h],
     )
   }
@@ -53,7 +53,7 @@ pub fn WebGpu::system_font(
   ignore(
     self.textures.replace(h, { width: m[2].to_int(), height: m[3].to_int(), }),
   )
-  let font = @text.Font::new(line_height=m[0], base=m[1], page_size~)
+  let font = @text.Font(line_height=m[0], base=m[1], page_size~)
   for i = 4; i + 7 < m.length(); i = i + 8 {
     font.add_glyph(Int32::unsafe_to_char(m[i].to_int()), {
       rect: @math.Rect(m[i + 1], m[i + 2], m[i + 3], m[i + 4]),
@@ -62,5 +62,5 @@ pub fn WebGpu::system_font(
       page: 0,
     })
   }
-  @text.FontFace::new(font, [h], scale=1.0 / res)
+  @text.FontFace(font, [h], scale=1.0 / res)
 }

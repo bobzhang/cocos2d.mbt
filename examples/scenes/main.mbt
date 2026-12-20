@@ -25,7 +25,7 @@ priv struct Ui {
 }
 
 ///|
-fn Ui::new(gpu : @app.Gpu) -> Ui {
+fn Ui::Ui(gpu : @app.Gpu) -> Ui {
   let family = "ui-rounded, \"SF Pro Rounded\", \"Nunito\", system-ui, sans-serif"
   let chars = @app.ascii + "\u{2192}\u{2190}\u{2605}"
   {
@@ -62,7 +62,7 @@ fn make_grad(
 }
 
 ///|
-fn Art::new(gpu : @app.Gpu) -> Art {
+fn Art::Art(gpu : @app.Gpu) -> Art {
   let sq = (px : Bytes, w : Int32, blend : @render.Blend) => {
     @scene.Image(
       gpu.create_texture(w, w, px),
@@ -289,7 +289,7 @@ fn AppState::go_title(
   self : AppState,
   transition? : @director.Transition,
 ) -> Unit {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   add_backdrop(s, self.art.sky_title)
   for i in 0..<5 {
     let angle = i.to_double() * 1.2566
@@ -380,7 +380,7 @@ fn AppState::go_menu(
   self : AppState,
   transition? : @director.Transition,
 ) -> Unit {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   add_backdrop(s, self.art.sky_menu)
   // Two orbiting satellites in the background (frozen whenever overlay pushes!).
   for i in 0..<2 {
@@ -570,7 +570,7 @@ fn AppState::go_stage(
   enter_tr : @director.Transition,
   exit_tr : @director.Transition,
 ) -> Unit {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   add_backdrop(s, sky)
   let _ = self.ui.large.spawn(s, title, pos=v(240, 274), color=accent)
   for i in 0..<6 {
@@ -635,7 +635,7 @@ fn AppState::go_arena(
   self : AppState,
   transition~ : @director.Transition,
 ) -> Unit {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   add_backdrop(s, self.art.sky_arena)
   let _ = self.ui.large.spawn(
     s,
@@ -756,7 +756,7 @@ fn AppState::go_arena(
 /// Modal scene pushed onto the stack via `push_scene` (suspending the scene
 /// underneath) and dismissed via `pop_scene(transition=Slide(Down, 0.35))`.
 fn AppState::push_overlay(self : AppState, heading : String) -> Unit {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   // Dim translucent-style backdrop (separate scene on top of the stack).
   let _ = s.spawn(
     visual=Solid,
@@ -849,11 +849,11 @@ fn main {
       return
     }
   }
-  let d : Game = @director.Director::new(@render.Camera2D(design))
+  let d : Game = @director.Director(@render.Camera2D(design))
   let state : AppState = {
     d,
-    ui: Ui::new(gpu),
-    art: Art::new(gpu),
+    ui: Ui(gpu),
+    art: Art(gpu),
     policies: [ShowAll, NoBorder, FixedWidth, FixedHeight, ExactFit],
     policy_idx: 0,
     behaviors_entered: 0,

@@ -13,7 +13,7 @@ pub fn gpu_loader(gpu : Gpu) -> GpuLoader {
 ///|
 /// Create an `@asset.Assets` manager backed by `gpu`.
 pub fn assets(gpu : Gpu) -> @asset.Assets {
-  @asset.Assets::new(gpu_loader(gpu))
+  @asset.Assets(gpu_loader(gpu))
 }
 
 ///|

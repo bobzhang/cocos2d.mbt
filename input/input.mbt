@@ -27,7 +27,7 @@ struct Input {
 }
 
 ///|
-pub fn Input::new() -> Input {
+pub fn Input::Input() -> Input {
   {
     listeners: [],
     next: 0,

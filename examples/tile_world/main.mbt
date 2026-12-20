@@ -65,7 +65,7 @@ fn start(
 
   // Fireflies over the forest. `Relative`: they live on the map, so they
   // scroll with it.
-  let fireflies = @particles.ParticleSystem::new(
+  let fireflies = @particles.ParticleSystem(
     {
       ..@particles.Emitter::default(),
       space: Relative,
@@ -245,7 +245,7 @@ fn start(
           s.destroy(g)
           found.val += 1
           counter_label.set_text(s, counter, "Gems \{found.val} / \{total}")
-          let fx = @particles.ParticleSystem::new(
+          let fx = @particles.ParticleSystem(
             { ..@particles.sparkle(), space: Relative, },
             star.image(blend=Additive),
           )
@@ -285,7 +285,7 @@ fn main {
       return
     }
   }
-  let d : Game = @director.Director::new(@render.Camera2D(design))
+  let d : Game = @director.Director(@render.Camera2D(design))
   let assets = @app.assets(gpu)
   let sprites = assets.scope("sprites")
   let ball = assets.register_texture(

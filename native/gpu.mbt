@@ -25,7 +25,7 @@ struct NativeGpu {
 
 ///|
 /// A renderer for a window of `width × height` points titled `title`.
-pub fn NativeGpu::new(
+pub fn NativeGpu::NativeGpu(
   title~ : String = "cocos2d.mbt",
   width~ : Int32 = 960,
   height~ : Int32 = 640,
@@ -33,7 +33,7 @@ pub fn NativeGpu::new(
   if width <= 0 || height <= 0 {
     raise NoDisplay("window size must be positive")
   }
-  { textures: @arena.Arena::new(), pending: [], title, width, height, }
+  { textures: @arena.Arena(), pending: [], title, width, height, }
 }
 
 ///|
@@ -211,7 +211,7 @@ pub fn NativeGpu::system_font(
   let page_w = metrics[2].to_int()
   let page_h = metrics[3].to_int()
   let tex = self.create_texture(page_w, page_h, pixels)
-  let font = @text.Font::new(
+  let font = @text.Font(
     line_height=metrics[0],
     base=metrics[1],
     page_size=@math.Size(metrics[2], metrics[3]),
@@ -230,7 +230,7 @@ pub fn NativeGpu::system_font(
       page: 0,
     })
   }
-  @text.FontFace::new(font, [tex], scale=1.0 / res)
+  @text.FontFace(font, [tex], scale=1.0 / res)
 }
 
 ///|

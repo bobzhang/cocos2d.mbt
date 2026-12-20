@@ -89,7 +89,7 @@ pub fn parse_texturepacker(src : String) -> Atlas raise AtlasError {
     }
     _ => raise BadJson("meta is missing")
   }
-  let atlas = Atlas::new(image~, size~)
+  let atlas = Atlas(image~, size~)
   match root.get("frames") {
     Some(Object(frames)) =>
       for name, f in frames {

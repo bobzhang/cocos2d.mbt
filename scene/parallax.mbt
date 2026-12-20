@@ -47,7 +47,7 @@ pub struct Parallax {
 
 ///|
 /// Spawn a new parallax container node under `parent` (default: root).
-pub fn Parallax::new(
+pub fn Parallax::Parallax(
   scene : Scene,
   parent? : NodeId,
   pos~ : @math.Vec2 = @math.zero,

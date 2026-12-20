@@ -89,7 +89,7 @@ test "cells and objects in world coordinates (y up)" {
 ///|
 test "golden frame of a tile layer, and editing a cell" {
   let m = @tilemap.parse_tiled(src)
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let nodes = @tilemap.spawn_layers(s, m, [@arena.Handle::from_raw(0)])
   let cam = @render.Camera2D(@math.Size(40, 30))
   inspect(
@@ -126,7 +126,7 @@ test "golden frame of a tile layer, and editing a cell" {
 ///|
 test "flip flags permute texture corners" {
   let m = @tilemap.parse_tiled(src)
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let _ = @tilemap.spawn_layers(s, m, [@arena.Handle::from_raw(0)])
   let quads = s
     .draw_commands()
@@ -233,7 +233,7 @@ test "base64 layers with none, zlib, and gzip match CSV" {
   )
   let cam = @render.Camera2D(@math.Size(40, 30))
   let render_of = (m : @tilemap.TileMap) => {
-    let s = @scene.Scene::new()
+    let s = @scene.Scene()
     let _ = @tilemap.spawn_layers(s, m, [@arena.Handle::from_raw(0)])
     s.render(cam)
   }
@@ -327,7 +327,7 @@ test "animated tiles advance via Scene::update and wrap cleanly" {
     #|   "tiles":[{"id":0,"animation":[{"tileid":0,"duration":250},{"tileid":2,"duration":250}]}]}],
     #| "layers":[{"type":"tilelayer","name":"g","width":2,"height":1,"data":[1,2]}]}
   let m = @tilemap.parse_tiled(anim_src)
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let _ = @tilemap.spawn_layers(s, m, [@arena.Handle::from_raw(0)])
   let first_u0 = () => {
     for c in s.draw_commands() {
@@ -357,7 +357,7 @@ test "viewport culling draws only visible tiles and honors tall overhangs" {
     cells +
     "]}]}"
   let m = @tilemap.parse_tiled(map_json)
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let world = s.spawn()
   let _ = @tilemap.spawn_layers(
     s,
@@ -435,7 +435,7 @@ test "isometric map geometry, cell_at round-trip, golden frame, and culling" {
   assert_eq(mo.object_pos(tile_obj), mo.cell_rect(0, 0).origin)
   assert_eq(mo.object_pos(rect_obj), mo.cell_rect(0, 0).origin)
   // Golden frame of the isometric map (5 non-empty tiles).
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let _ = @tilemap.spawn_layers(s, m, [@arena.Handle::from_raw(0)])
   let full_cam = @render.Camera2D(@math.Size(50, 25))
   inspect(
@@ -456,7 +456,7 @@ test "isometric map geometry, cell_at round-trip, golden frame, and culling" {
     #|   "imagewidth":40,"imageheight":10,"tilewidth":40,"tileheight":10,"columns":1,"tilecount":1}],
     #| "layers":[{"type":"tilelayer","name":"g","width":3,"height":2,"data":[1,1,1, 1,1,1]}]}
   let mw = @tilemap.parse_tiled(wide_iso)
-  let sw = @scene.Scene::new()
+  let sw = @scene.Scene()
   let _ = @tilemap.spawn_layers(sw, mw, [@arena.Handle::from_raw(0)])
   let draw_origins = sw
     .draw_commands()
@@ -510,7 +510,7 @@ test "staggered maps (Y-odd, Y-even, X-odd) geometry, cell_at, and golden frame"
     }
   }
   assert_eq(my.cell_at(@math.Vec2(1, 1)), None)
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let _ = @tilemap.spawn_layers(s, my, [@arena.Handle::from_raw(0)])
   inspect(
     s.render(@render.Camera2D(@math.Size(50, 20))).to_ascii(cols=10, rows=4),
@@ -542,7 +542,7 @@ test "staggered maps (Y-odd, Y-even, X-odd) geometry, cell_at, and golden frame"
     }
   }
   // Verify painter's order on X-odd: non-staggered cols (0, 2) precede staggered col (1) in row 0.
-  let sx = @scene.Scene::new()
+  let sx = @scene.Scene()
   let _ = @tilemap.spawn_layers(sx, mx, [@arena.Handle::from_raw(0)])
   let xs = sx
     .draw_commands()

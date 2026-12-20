@@ -114,7 +114,7 @@ struct Assets {
 }
 
 ///|
-pub fn Assets::new(loader : &AssetLoader) -> Assets {
+pub fn Assets::Assets(loader : &AssetLoader) -> Assets {
   let manager_id = next_manager_id.val
   next_manager_id.val += 1
   {

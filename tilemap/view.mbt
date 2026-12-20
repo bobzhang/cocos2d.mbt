@@ -13,7 +13,7 @@ struct TileLayerView {
 }
 
 ///|
-pub fn TileLayerView::new(
+pub fn TileLayerView::TileLayerView(
   map : TileMap,
   layer : TileLayer,
   textures : Array[@arena.Handle[@render.Texture]],
@@ -296,7 +296,7 @@ pub fn spawn_layers(
   let out : Map[String, @scene.NodeId] = Map([])
   for l in map.layers {
     if l is Tiles(t) {
-      let view = TileLayerView::new(map, t, textures, filter~)
+      let view = TileLayerView(map, t, textures, filter~)
       out[t.name] = scene.spawn(
         parent?,
         visual=Custom(view),

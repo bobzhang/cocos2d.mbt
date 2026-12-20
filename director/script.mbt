@@ -62,7 +62,7 @@ priv struct Scripts {
 }
 
 ///|
-fn Scripts::new() -> Scripts {
+fn Scripts::Scripts() -> Scripts {
   { waiters: [], info: Map([]), errors: [], next: 0, current: None, }
 }
 

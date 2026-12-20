@@ -30,7 +30,7 @@ fn step(ps : @particles.ParticleSystem, n : Int32, dt~ : Double = 0.1) -> Unit {
 
 ///|
 test "rate, duration, cap, burst" {
-  let ps = @particles.ParticleSystem::new(still(), img(), seed=1)
+  let ps = @particles.ParticleSystem(still(), img(), seed=1)
   step(ps, 10)
   inspect(
     ps.count(),
@@ -38,7 +38,7 @@ test "rate, duration, cap, burst" {
       #|10
     ),
   ) // 10/s for 1 s
-  let timed = @particles.ParticleSystem::new(
+  let timed = @particles.ParticleSystem(
     { ..still(), duration: Some(0.5), },
     img(),
     seed=1,
@@ -50,7 +50,7 @@ test "rate, duration, cap, burst" {
       #|5
     ),
   ) // only during the first 0.5 s
-  let capped = @particles.ParticleSystem::new(
+  let capped = @particles.ParticleSystem(
     { ..still(), rate: 1000, max_particles: 25, },
     img(),
     seed=1,
@@ -75,7 +75,7 @@ test "rate, duration, cap, burst" {
 
 ///|
 test "particles die after their life; a stopped system finishes" {
-  let ps = @particles.ParticleSystem::new(
+  let ps = @particles.ParticleSystem(
     { ..still(), life: @particles.Range(0.3), duration: Some(0.2), },
     img(),
     seed=2,
@@ -99,8 +99,8 @@ test "particles die after their life; a stopped system finishes" {
 ///|
 test "seeded systems repeat exactly" {
   let draw = (seed : Int32) => {
-    let s = @scene.Scene::new()
-    let ps = @particles.ParticleSystem::new(@particles.galaxy(), img(), seed~)
+    let s = @scene.Scene()
+    let ps = @particles.ParticleSystem(@particles.galaxy(), img(), seed~)
     let _ = @particles.spawn(s, ps, pos=@math.Vec2(50, 50))
     for _ in 0..<20 {
       s.update(1.0 / 30.0)
@@ -114,8 +114,8 @@ test "seeded systems repeat exactly" {
 ///|
 test "world-space particles stay behind; local ones move with the emitter" {
   let frame = (space : @particles.Space) => {
-    let s = @scene.Scene::new()
-    let ps = @particles.ParticleSystem::new(
+    let s = @scene.Scene()
+    let ps = @particles.ParticleSystem(
       { ..still(), rate: 0, space, },
       img(),
       seed=3,
@@ -147,10 +147,10 @@ test "world-space particles stay behind; local ones move with the emitter" {
 
 ///|
 test "the Director steps particle systems" {
-  let d : @director.Director[Unit] = @director.Director::new(
+  let d : @director.Director[Unit] = @director.Director(
     @render.Camera2D(@math.Size(100, 100)),
   )
-  let ps = @particles.ParticleSystem::new(still(), img(), seed=4)
+  let ps = @particles.ParticleSystem(still(), img(), seed=4)
   let _ = @particles.spawn(d.scene, ps, pos=@math.Vec2(50, 50))
   for _ in 0..<5 {
     ignore(d.tick(0.1))
@@ -174,9 +174,9 @@ test "the Director steps particle systems" {
 ///|
 test "relative space: particles scroll with the parent, not the emitter" {
   let frame = (space : @particles.Space) => {
-    let s = @scene.Scene::new()
+    let s = @scene.Scene()
     let layer = s.spawn(name="scrolling layer")
-    let ps = @particles.ParticleSystem::new(
+    let ps = @particles.ParticleSystem(
       { ..still(), rate: 0, space, },
       img(),
       seed=5,
@@ -209,8 +209,8 @@ test "relative space: particles scroll with the parent, not the emitter" {
 
 ///|
 test "a mirrored emitter shoots the other way" {
-  let s = @scene.Scene::new()
-  let ps = @particles.ParticleSystem::new(
+  let s = @scene.Scene()
+  let ps = @particles.ParticleSystem(
     {
       ..still(),
       rate: 0,
@@ -238,7 +238,7 @@ test "a mirrored emitter shoots the other way" {
 ///|
 test "damping is the same at any frame rate; restart clears" {
   let run = (steps : Int32) => {
-    let ps = @particles.ParticleSystem::new(
+    let ps = @particles.ParticleSystem(
       {
         ..still(),
         rate: 0,
@@ -249,7 +249,7 @@ test "damping is the same at any frame rate; restart clears" {
       img(),
       seed=7,
     )
-    let s = @scene.Scene::new()
+    let s = @scene.Scene()
     let _ = @particles.spawn(s, ps, pos=@math.zero)
     ps.burst(1)
     s.update(0.0)
@@ -283,8 +283,8 @@ test "damping is the same at any frame rate; restart clears" {
 ///|
 test "systems without a seed differ from each other" {
   let pattern = () => {
-    let s = @scene.Scene::new()
-    let ps = @particles.ParticleSystem::new(@particles.sparkle(), img())
+    let s = @scene.Scene()
+    let ps = @particles.ParticleSystem(@particles.sparkle(), img())
     let _ = @particles.spawn(s, ps, pos=@math.zero)
     for _ in 0..<3 {
       s.update(0.05)

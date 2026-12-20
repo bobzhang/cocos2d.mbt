@@ -18,9 +18,9 @@ import {
 pub struct ActionId(Int32)
 
 type Actions[E]
+pub fn[E] Actions::Actions() -> Self[E]
 pub fn[E] Actions::is_running(Self[E], ActionId) -> Bool
 pub fn[E] Actions::length(Self[E]) -> Int32
-pub fn[E] Actions::new() -> Self[E]
 pub fn[E] Actions::run(Self[E], Scene, @arena.Handle[Node], @action.Action[E]) -> ActionId
 pub fn[E] Actions::step(Self[E], Scene, Double) -> Array[(@arena.Handle[Node], E)]
 pub fn[E] Actions::stop(Self[E], ActionId) -> Unit
@@ -128,8 +128,8 @@ pub struct Parallax {
   node : @arena.Handle[Node]
   // private fields
 }
+pub fn Parallax::Parallax(Scene, parent? : @arena.Handle[Node], pos? : @math.Vec2, z? : Int32, name? : String) -> Self
 pub fn Parallax::add(Self, @arena.Handle[Node], ratio? : @math.Vec2, offset? : @math.Vec2, z? : Int32) -> Unit
-pub fn Parallax::new(Scene, parent? : @arena.Handle[Node], pos? : @math.Vec2, z? : Int32, name? : String) -> Self
 pub fn Parallax::pos(Self) -> @math.Vec2
 pub fn Parallax::remove(Self, @arena.Handle[Node]) -> Unit
 pub fn Parallax::set_pos(Self, @math.Vec2) -> Unit
@@ -142,6 +142,7 @@ pub(all) struct ParallaxOffset {
 pub fn ParallaxOffset::ParallaxOffset(ratio? : @math.Vec2, offset? : @math.Vec2) -> Self
 
 type Scene
+pub fn Scene::Scene() -> Self
 pub fn Scene::add_behavior(Self, @arena.Handle[Node], &Behavior) -> BehaviorId
 pub fn Scene::behavior_count(Self) -> Int32
 pub fn Scene::child_named(Self, @arena.Handle[Node], String) -> @arena.Handle[Node]?
@@ -154,7 +155,6 @@ pub fn Scene::exit(Self) -> Unit
 pub fn Scene::find(Self, String, from? : @arena.Handle[Node]) -> @arena.Handle[Node]?
 pub fn Scene::is_alive(Self, @arena.Handle[Node]) -> Bool
 pub fn Scene::is_visible(Self, @arena.Handle[Node]) -> Bool
-pub fn Scene::new() -> Self
 pub fn Scene::node(Self, @arena.Handle[Node]) -> NodeRef
 pub fn Scene::nodes_at(Self, @math.Vec2) -> Array[@arena.Handle[Node]]
 pub fn Scene::parent(Self, @arena.Handle[Node]) -> @arena.Handle[Node]?

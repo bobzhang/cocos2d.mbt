@@ -156,7 +156,7 @@ fn main {
       return
     }
   }
-  let d : @director.Director[Unit] = @director.Director::new(
+  let d : @director.Director[Unit] = @director.Director(
     @render.Camera2D(design),
   )
   let s = d.scene
@@ -217,7 +217,7 @@ fn main {
       @math.Color::rgb8(18, 66, 54),
     ),
   )
-  let parallax = @scene.Parallax::new(s, z=-10, name="parallax")
+  let parallax = @scene.Parallax(s, z=-10, name="parallax")
   let sky = s.spawn(
     visual=Sprite(@scene.Image(sky_tex, @math.Size(4, 64))),
     size=design,
@@ -373,7 +373,7 @@ fn main {
     parent=left_card,
     color=@math.Color::rgb8(170, 185, 220),
   )
-  let _ = @ui.Button::new(
+  let _ = @ui.Button(
     s,
     d.input,
     visual=NineSlice(btn_img, insets),
@@ -409,7 +409,7 @@ fn main {
   )
 
   let progress = Ref(0.65)
-  let hbar = @ui.ProgressBar::new(
+  let hbar = @ui.ProgressBar(
     s,
     size=@math.Size(196, 24),
     value=progress.val,
@@ -424,7 +424,7 @@ fn main {
   )
   let ring_tex = gpu.create_texture(64, 64, ring_pixels(64))
   let ring_img = @scene.Image(ring_tex, @math.Size(64, 64))
-  let rbar = @ui.ProgressBar::new(
+  let rbar = @ui.ProgressBar(
     s,
     size=@math.Size(58, 58),
     value=progress.val,
@@ -452,7 +452,7 @@ fn main {
     pct_label.set_text(s, pct_node, "\{pct}%")
   }
 
-  let _ = @ui.Button::new(
+  let _ = @ui.Button(
     s,
     d.input,
     visual=NineSlice(btn_img, insets),
@@ -464,7 +464,7 @@ fn main {
     text="-20%",
     on_click=() => sync_progress(-0.2),
   )
-  let _ = @ui.Button::new(
+  let _ = @ui.Button(
     s,
     d.input,
     visual=NineSlice(btn_img, insets),
@@ -476,7 +476,7 @@ fn main {
     text="+20%",
     on_click=() => sync_progress(0.2),
   )
-  let _ = @ui.Button::new(
+  let _ = @ui.Button(
     s,
     d.input,
     visual=NineSlice(btn_img, insets),
@@ -498,7 +498,7 @@ fn main {
 
   // Disabled button demo + toggle.
   let clicks = Ref(0)
-  let target_btn = @ui.Button::new(
+  let target_btn = @ui.Button(
     s,
     d.input,
     visual=NineSlice(btn_img, insets),
@@ -511,7 +511,7 @@ fn main {
     enabled=false,
     on_click=() => clicks.val += 1,
   )
-  let _ = @ui.Button::new(
+  let _ = @ui.Button(
     s,
     d.input,
     visual=NineSlice(btn_img, insets),

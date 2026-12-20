@@ -6,7 +6,7 @@ fn v(x : Double, y : Double) -> @math.Vec2 {
 ///|
 /// Two overlapping 100×100 boxes: `back` at (0,0), `front` at (50,50).
 fn boxes() -> (@scene.Scene, @scene.NodeId, @scene.NodeId) {
-  let s = @scene.Scene::new()
+  let s = @scene.Scene()
   let back = s.spawn(visual=Solid, size=@math.Size(100, 100), name="back")
   let front = s.spawn(
     visual=Solid,
@@ -43,7 +43,7 @@ fn logger(
 ///|
 test "priority: early, then nodes front to back under the pointer, then late" {
   let (s, back, front) = boxes()
-  let input = @input.Input::new()
+  let input = @input.Input()
   let log = []
   let _ = input.on(Late(0), logger(log, "late", Pass))
   let _ = input.on_node(back, logger(log, "back", Pass))
@@ -74,7 +74,7 @@ test "priority: early, then nodes front to back under the pointer, then late" {
 ///|
 test "consume stops the event and claims the pointer for the whole drag" {
   let (s, back, front) = boxes()
-  let input = @input.Input::new()
+  let input = @input.Input()
   let log = []
   let _ = input.on_node(back, logger(log, "back", Pass))
   let _ = input.on_node(front, logger(log, "front", Consume))
@@ -96,7 +96,7 @@ test "consume stops the event and claims the pointer for the whole drag" {
 ///|
 test "multi-touch: each pointer has its own claim" {
   let (s, back, front) = boxes()
-  let input = @input.Input::new()
+  let input = @input.Input()
   let log = []
   let _ = input.on_node(back, logger(log, "back", Consume))
   let _ = input.on_node(front, logger(log, "front", Consume))
@@ -115,7 +115,7 @@ test "multi-touch: each pointer has its own claim" {
 ///|
 test "hidden or destroyed nodes don't get events; their listeners go away" {
   let (s, back, front) = boxes()
-  let input = @input.Input::new()
+  let input = @input.Input()
   let log = []
   let _ = input.on_node(back, logger(log, "back", Pass))
   let _ = input.on_node(front, logger(log, "front", Pass))
@@ -134,7 +134,7 @@ test "hidden or destroyed nodes don't get events; their listeners go away" {
 ///|
 test "keys go to every node listener front to back, plus polling" {
   let (s, back, front) = boxes()
-  let input = @input.Input::new()
+  let input = @input.Input()
   let log = []
   let _ = input.on_node(back, logger(log, "back", Pass))
   let _ = input.on_node(front, logger(log, "front", Pass))
@@ -187,7 +187,7 @@ test "keys go to every node listener front to back, plus polling" {
 ///|
 test "listeners can remove themselves and others while handling" {
   let (s, _, _) = boxes()
-  let input = @input.Input::new()
+  let input = @input.Input()
   let log = []
   let second : Ref[@input.ListenerId?] = Ref(None)
   let first = input.on(Early(0), _ => {
@@ -212,7 +212,7 @@ test "listeners can remove themselves and others while handling" {
 ///|
 test "a claimer whose node is hidden or destroyed mid-drag" {
   let (s, back, front) = boxes()
-  let input = @input.Input::new()
+  let input = @input.Input()
   let log = []
   let _ = input.on_node(front, logger(log, "front", Consume))
   let _ = input.on_node(back, logger(log, "back", Consume))
@@ -234,7 +234,7 @@ test "a claimer whose node is hidden or destroyed mid-drag" {
 ///|
 test "a new press on a still-claimed pointer cancels the old gesture" {
   let (s, _, front) = boxes()
-  let input = @input.Input::new()
+  let input = @input.Input()
   let log = []
   let _ = input.on_node(front, logger(log, "front", Consume))
   input.dispatch(s, PointerDown(id=1, pos=v(140, 140)))
@@ -251,7 +251,7 @@ test "a new press on a still-claimed pointer cancels the old gesture" {
 ///|
 test "paused: only while_paused listeners hear events" {
   let (s, _, front) = boxes()
-  let input = @input.Input::new()
+  let input = @input.Input()
   let log = []
   let _ = input.on_node(front, logger(log, "gameplay", Consume))
   let _ = input.on(Early(0), logger(log, "menu", Pass), while_paused=true)
@@ -268,7 +268,7 @@ test "paused: only while_paused listeners hear events" {
 ///|
 test "focus lost: claimers get cancel, held keys are released" {
   let (s, _, front) = boxes()
-  let input = @input.Input::new()
+  let input = @input.Input()
   let log = []
   let _ = input.on_node(front, logger(log, "front", Consume))
   input.dispatch(s, PointerDown(id=3, pos=v(140, 140)))
@@ -290,7 +290,7 @@ test "focus lost: claimers get cancel, held keys are released" {
 ///|
 test "sub-frame key tap keeps is_down and axis active for that frame" {
   let (s, _, _) = boxes()
-  let input = @input.Input::new()
+  let input = @input.Input()
   // KeyDown + KeyUp arriving in the same frame before gameplay polls.
   input.dispatch(s, KeyDown(Right, repeat=false))
   input.dispatch(s, KeyUp(Right))

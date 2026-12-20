@@ -82,7 +82,7 @@ pub fn TileLayer::gid(Self, Int32, Int32) -> Int32
 pub fn TileLayer::set_gid(Self, Int32, Int32, Int32) -> Unit
 
 type TileLayerView
-pub fn TileLayerView::new(TileMap, TileLayer, Array[@arena.Handle[@render.Texture]], filter? : @render.Filter) -> Self
+pub fn TileLayerView::TileLayerView(TileMap, TileLayer, Array[@arena.Handle[@render.Texture]], filter? : @render.Filter) -> Self
 pub fn TileLayerView::time(Self) -> Double
 pub impl @scene.Draw for TileLayerView
 

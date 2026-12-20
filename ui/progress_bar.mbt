@@ -397,7 +397,7 @@ pub struct ProgressBar {
 }
 
 ///|
-pub fn ProgressBar::new(
+pub fn ProgressBar::ProgressBar(
   scene : @scene.Scene,
   size~ : @math.Size,
   value~ : Double = 1.0,

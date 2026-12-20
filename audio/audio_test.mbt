@@ -80,8 +80,8 @@ fn fmt_chunk(
 
 ///|
 test "handles are generational and SoundInfo computes duration" {
-  let sounds : @arena.Arena[@audio.SoundInfo] = @arena.Arena::new()
-  let voices : @arena.Arena[@audio.VoiceInfo] = @arena.Arena::new()
+  let sounds : @arena.Arena[@audio.SoundInfo] = @arena.Arena()
+  let voices : @arena.Arena[@audio.VoiceInfo] = @arena.Arena()
   let s1 : @audio.Sound = sounds.insert({
     rate: 44100,
     channels: 1,

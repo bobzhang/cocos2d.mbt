@@ -75,7 +75,7 @@ fn main {
       return
     }
   }
-  let d : Game = @director.Director::new(@render.Camera2D(design))
+  let d : Game = @director.Director(@render.Camera2D(design))
   let s = d.scene
   let rng = @random.Rand()
   let (atlas, tex) = make_atlas(gpu)
@@ -144,7 +144,7 @@ fn main {
   }
   // Bubbles rising from two vents, in the parent's space.
   for x in [96.0, 352.0] {
-    let bubbles = @particles.ParticleSystem::new(
+    let bubbles = @particles.ParticleSystem(
       {
         ..@particles.Emitter::default(),
         rate: 3,
